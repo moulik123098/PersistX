@@ -1,80 +1,369 @@
 #include "Page.h"
 
-#include <iostream>
+#include <cstring>
 #include <iomanip>
+#include <iostream>
+#include <limits>
+#include <utility>
 
-Page::Page(int id) : usedSpace(0), pageId(id) {}
+Page::Page(int id, PageType type) {
+    init(id, type);
+}
 
-bool Page::insert(std::string &key, std::string &value)
-{
-    if (isFull())
-    {
-        std::cout << "[PAGE FULL] Cannot insert \"" << key << "\". No space left.\n";
+void Page::init(int id, PageType type) {
+    data.fill(0);
+    auto& h = header();
+    h.magic = PAGE_MAGIC;
+    h.pageId = id;
+    h.pageType = static_cast<uint16_t>(type);
+    h.slotCount = 0;
+    h.liveCount = 0;
+    h.freeSpaceEnd = static_cast<uint16_t>(PAGE_SIZE);
+    h.nextPageId = -1;
+    h.prevPageId = -1;
+    h.lsn = 0;
+}
+
+bool Page::isValid() const {
+    const auto& h = header();
+    return h.magic == PAGE_MAGIC &&
+           h.pageType != static_cast<uint16_t>(PageType::FREE) &&
+           h.freeSpaceEnd <= PAGE_SIZE &&
+           slotDirectoryEnd() <= h.freeSpaceEnd;
+}
+
+SlottedPageHeader& Page::header() {
+    return *reinterpret_cast<SlottedPageHeader*>(data.data());
+}
+
+const SlottedPageHeader& Page::header() const {
+    return *reinterpret_cast<const SlottedPageHeader*>(data.data());
+}
+
+SlotEntry* Page::slotPtr(size_t index) {
+    return reinterpret_cast<SlotEntry*>(data.data() + sizeof(SlottedPageHeader)) + index;
+}
+
+const SlotEntry* Page::slotPtr(size_t index) const {
+    return reinterpret_cast<const SlotEntry*>(data.data() + sizeof(SlottedPageHeader)) + index;
+}
+
+size_t Page::slotDirectoryEnd() const {
+    return sizeof(SlottedPageHeader) + static_cast<size_t>(header().slotCount) * sizeof(SlotEntry);
+}
+
+size_t Page::activePayloadBytes() const {
+    size_t total = 0;
+    const uint16_t count = header().slotCount;
+    for (uint16_t i = 0; i < count; ++i) {
+        const SlotEntry* s = slotPtr(i);
+        if (s->flags == SLOT_ACTIVE) {
+            total += static_cast<size_t>(s->keyLen) + static_cast<size_t>(s->valLen);
+        }
+    }
+    return total;
+}
+
+size_t Page::getContiguousFreeSpace() const {
+    size_t dirEnd = slotDirectoryEnd();
+    size_t freeEnd = header().freeSpaceEnd;
+    return freeEnd > dirEnd ? (freeEnd - dirEnd) : 0;
+}
+
+size_t Page::getFreeSpace() const {
+    size_t used = slotDirectoryEnd() + activePayloadBytes();
+    return PAGE_SIZE > used ? (PAGE_SIZE - used) : 0;
+}
+
+size_t Page::getUsedSpace() const {
+    return PAGE_SIZE - getFreeSpace();
+}
+
+bool Page::isFull() const {
+    // Consider a page full if even a minimal key/value entry cannot fit with a slot header.
+    constexpr size_t minEntryBytes = sizeof(SlotEntry) + 2;
+    return getFreeSpace() < minEntryBytes;
+}
+
+int Page::findSlotIndex(const std::string& key) const {
+    const uint16_t count = header().slotCount;
+    for (uint16_t i = 0; i < count; ++i) {
+        const SlotEntry* s = slotPtr(i);
+        if (s->flags != SLOT_ACTIVE || s->keyLen != key.size()) {
+            continue;
+        }
+        if (std::memcmp(data.data() + s->offset, key.data(), s->keyLen) == 0) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+int Page::findFreeSlotIndex() const {
+    const uint16_t count = header().slotCount;
+    for (uint16_t i = 0; i < count; ++i) {
+        if (slotPtr(i)->flags == SLOT_TOMBSTONE) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+void Page::trimTrailingTombstones() {
+    auto& h = header();
+    while (h.slotCount > 0 && slotPtr(h.slotCount - 1)->flags == SLOT_TOMBSTONE) {
+        h.slotCount--;
+    }
+}
+
+void Page::compact() {
+    alignas(8) std::array<uint8_t, PAGE_SIZE> temp{};
+    std::memcpy(temp.data(), data.data(), slotDirectoryEnd());
+
+    uint16_t writeEnd = static_cast<uint16_t>(PAGE_SIZE);
+    const uint16_t count = header().slotCount;
+    SlotEntry* tempSlots = reinterpret_cast<SlotEntry*>(temp.data() + sizeof(SlottedPageHeader));
+
+    for (uint16_t i = 0; i < count; ++i) {
+        if (tempSlots[i].flags != SLOT_ACTIVE) {
+            tempSlots[i].offset = 0;
+            continue;
+        }
+        uint16_t recSize = static_cast<uint16_t>(tempSlots[i].keyLen + tempSlots[i].valLen);
+        writeEnd = static_cast<uint16_t>(writeEnd - recSize);
+        std::memcpy(temp.data() + writeEnd, data.data() + tempSlots[i].offset, recSize);
+        tempSlots[i].offset = writeEnd;
+    }
+
+    auto* tempHeader = reinterpret_cast<SlottedPageHeader*>(temp.data());
+    tempHeader->freeSpaceEnd = writeEnd;
+    data = temp;
+}
+
+bool Page::canInsert(const std::string& key, const std::string& value) const {
+    if (key.size() > std::numeric_limits<uint16_t>::max() ||
+        value.size() > std::numeric_limits<uint16_t>::max()) {
+        return false;
+    }
+    size_t payloadNeeded = key.size() + value.size();
+    if (sizeof(SlottedPageHeader) + payloadNeeded + sizeof(SlotEntry) > PAGE_SIZE) {
         return false;
     }
 
-    for (auto &record : slots)
-    {
-        if (record.key == key)
-        {
-            record.value = value;
-            std::cout << "[PAGE UPDATE] Key \"" << key << "\" updated to \"" << value << "\"\n";
-            return true;
+    int existingSlot = findSlotIndex(key);
+    if (existingSlot >= 0) {
+        const SlotEntry* s = slotPtr(static_cast<size_t>(existingSlot));
+        if (value.size() <= s->valLen) {
+            return true; // Fits in-place
         }
+        size_t reclaimable = static_cast<size_t>(s->keyLen) + static_cast<size_t>(s->valLen);
+        return getFreeSpace() + reclaimable >= payloadNeeded;
     }
-    slots.push_back({key, value});
-    usedSpace += RECORD_SIZE;
 
-    std::cout << "[PAGE INSERT] Key \"" << key << "\" = \"" << value << "\""
-              << " | Used: " << usedSpace << "/" << PAGE_SIZE << " bytes\n";
+    bool hasTombstone = findFreeSlotIndex() >= 0;
+    size_t slotOverhead = hasTombstone ? 0 : sizeof(SlotEntry);
+    return getFreeSpace() >= payloadNeeded + slotOverhead;
+}
+
+std::optional<int> Page::insertInternal(const std::string& key,
+                                        const std::string& value,
+                                        bool logOutput) {
+    if (!canInsert(key, value)) {
+        if (logOutput) {
+            std::cout << "[PAGE FULL] Cannot insert \"" << key << "\". No space left.\n";
+        }
+        return std::nullopt;
+    }
+
+    const uint16_t keyLen = static_cast<uint16_t>(key.size());
+    const uint16_t valLen = static_cast<uint16_t>(value.size());
+    const size_t payloadNeeded = static_cast<size_t>(keyLen) + static_cast<size_t>(valLen);
+
+    int existingSlot = findSlotIndex(key);
+    if (existingSlot >= 0) {
+        SlotEntry* s = slotPtr(static_cast<size_t>(existingSlot));
+        if (valLen <= s->valLen) {
+            std::memcpy(data.data() + s->offset + s->keyLen, value.data(), valLen);
+            s->valLen = valLen;
+            if (logOutput) {
+                std::cout << "[PAGE UPDATE] Key \"" << key << "\" updated to \"" << value << "\"\n";
+            }
+            return existingSlot;
+        }
+
+        s->flags = SLOT_TOMBSTONE;
+        if (getContiguousFreeSpace() < payloadNeeded) {
+            compact();
+            s = slotPtr(static_cast<size_t>(existingSlot));
+        }
+
+        auto& h = header();
+        uint16_t newOffset = static_cast<uint16_t>(h.freeSpaceEnd - payloadNeeded);
+        std::memcpy(data.data() + newOffset, key.data(), keyLen);
+        std::memcpy(data.data() + newOffset + keyLen, value.data(), valLen);
+        h.freeSpaceEnd = newOffset;
+
+        s->offset = newOffset;
+        s->keyLen = keyLen;
+        s->valLen = valLen;
+        s->flags = SLOT_ACTIVE;
+
+        if (logOutput) {
+            std::cout << "[PAGE UPDATE] Key \"" << key << "\" updated to \"" << value << "\"\n";
+        }
+        return existingSlot;
+    }
+
+    int targetSlot = findFreeSlotIndex();
+    size_t slotOverhead = (targetSlot >= 0) ? 0 : sizeof(SlotEntry);
+
+    if (getContiguousFreeSpace() < payloadNeeded + slotOverhead) {
+        compact();
+        targetSlot = findFreeSlotIndex();
+        slotOverhead = (targetSlot >= 0) ? 0 : sizeof(SlotEntry);
+    }
+
+    if (getContiguousFreeSpace() < payloadNeeded + slotOverhead) {
+        if (logOutput) {
+            std::cout << "[PAGE FULL] Cannot insert \"" << key << "\". No space left.\n";
+        }
+        return std::nullopt;
+    }
+
+    auto& h = header();
+    if (targetSlot < 0) {
+        targetSlot = static_cast<int>(h.slotCount);
+        h.slotCount++;
+    }
+
+    uint16_t newOffset = static_cast<uint16_t>(h.freeSpaceEnd - payloadNeeded);
+    std::memcpy(data.data() + newOffset, key.data(), keyLen);
+    std::memcpy(data.data() + newOffset + keyLen, value.data(), valLen);
+    h.freeSpaceEnd = newOffset;
+    h.liveCount++;
+
+    SlotEntry* s = slotPtr(static_cast<size_t>(targetSlot));
+    s->offset = newOffset;
+    s->keyLen = keyLen;
+    s->valLen = valLen;
+    s->flags = SLOT_ACTIVE;
+
+    if (logOutput) {
+        std::cout << "[PAGE INSERT] Key \"" << key << "\" = \"" << value << "\""
+                  << " | Used: " << getUsedSpace() << "/" << PAGE_SIZE << " bytes\n";
+    }
+    return targetSlot;
+}
+
+std::optional<int> Page::insertAndGetSlot(const std::string& key, const std::string& value) {
+    return insertInternal(key, value, true);
+}
+
+bool Page::insert(const std::string& key, const std::string& value) {
+    return insertInternal(key, value, true).has_value();
+}
+
+void Page::loadRecord(const std::string& key, const std::string& value) {
+    insertInternal(key, value, false);
+}
+
+std::optional<std::string> Page::search(const std::string& key) const {
+    int idx = findSlotIndex(key);
+    if (idx < 0) return std::nullopt;
+    const SlotEntry* s = slotPtr(static_cast<size_t>(idx));
+    return std::string(reinterpret_cast<const char*>(data.data() + s->offset + s->keyLen), s->valLen);
+}
+
+bool Page::remove(const std::string& key) {
+    int idx = findSlotIndex(key);
+    if (idx < 0) {
+        std::cout << "[PAGE REMOVE] Key \"" << key << "\" not found.\n";
+        return false;
+    }
+
+    SlotEntry* s = slotPtr(static_cast<size_t>(idx));
+    s->flags = SLOT_TOMBSTONE;
+    s->offset = 0;
+    s->keyLen = 0;
+    s->valLen = 0;
+
+    auto& h = header();
+    if (h.liveCount > 0) h.liveCount--;
+    trimTrailingTombstones();
+
+    std::cout << "[PAGE REMOVE] Key \"" << key << "\" deleted."
+              << " | Used: " << getUsedSpace() << "/" << PAGE_SIZE << " bytes\n";
     return true;
 }
 
-std::optional<std::string> Page::search(std::string &key)
-{
-    for (const auto &record : slots)
-    {
-        if (record.key == key)
-            return record.value;
+std::optional<Record> Page::getRecordAt(int slotIndex) const {
+    if (slotIndex < 0 || slotIndex >= static_cast<int>(header().slotCount)) {
+        return std::nullopt;
     }
-    return std::nullopt;
+    const SlotEntry* s = slotPtr(static_cast<size_t>(slotIndex));
+    if (s->flags != SLOT_ACTIVE) return std::nullopt;
+
+    const char* base = reinterpret_cast<const char*>(data.data() + s->offset);
+    return Record{
+        std::string(base, s->keyLen),
+        std::string(base + s->keyLen, s->valLen)
+    };
 }
 
-bool Page::remove(std::string &key)
-{
-    for (auto it = slots.begin(); it != slots.end(); it++)
-    {
-        if (it->key == key)
-        {
-            slots.erase(it);
-            usedSpace -= RECORD_SIZE;
-            std::cout << "[PAGE REMOVE] Key \"" << key << "\" deleted."
-                      << " | Used: " << usedSpace << "/" << PAGE_SIZE << " bytes\n";
-            return true;
+std::vector<Record> Page::getSlots() const {
+    std::vector<Record> records;
+    records.reserve(header().liveCount);
+    const uint16_t count = header().slotCount;
+    for (uint16_t i = 0; i < count; ++i) {
+        if (auto rec = getRecordAt(static_cast<int>(i))) {
+            records.push_back(std::move(*rec));
         }
     }
-    std::cout << "[PAGE REMOVE] Key \"" << key << "\" not found.\n";
-    return false;
+    return records;
 }
 
-void Page::display()
-{
-    std::cout << "  Page status: "
-              << slots.size() << "/" << MAX_RECORDS << " records | "
-              << usedSpace << "/" << PAGE_SIZE << " bytes used | "
+void Page::initMetadata(int32_t nextPageId,
+                        int32_t rootPageId,
+                        int32_t freeListHeadPageId,
+                        uint64_t recordCount) {
+    init(0, PageType::METADATA);
+    DatabaseMetadata meta{
+        CURRENT_FORMAT_VERSION,
+        rootPageId,
+        nextPageId,
+        freeListHeadPageId,
+        recordCount,
+        0
+    };
+    setMetadata(meta);
+}
+
+DatabaseMetadata Page::getMetadata() const {
+    DatabaseMetadata meta{};
+    std::memcpy(&meta, data.data() + sizeof(SlottedPageHeader), sizeof(DatabaseMetadata));
+    return meta;
+}
+
+void Page::setMetadata(const DatabaseMetadata& meta) {
+    std::memcpy(data.data() + sizeof(SlottedPageHeader), &meta, sizeof(DatabaseMetadata));
+}
+
+void Page::display() const {
+    const auto& h = header();
+    std::cout << "  [Page " << h.pageId << "] "
+              << h.liveCount << " records (" << h.slotCount << " slots) | "
+              << getUsedSpace() << "/" << PAGE_SIZE << " bytes used | "
               << getFreeSpace() << " bytes free\n";
     std::cout << "  " << std::string(40, '-') << "\n";
-
-    if (slots.empty())
-    {
+    if (h.liveCount == 0) {
         std::cout << "  (empty)\n";
         return;
     }
-
-    for (size_t i = 0; i < slots.size(); ++i)
-    {
+    for (uint16_t i = 0; i < h.slotCount; ++i) {
+        auto rec = getRecordAt(static_cast<int>(i));
+        if (!rec) continue;
         std::cout << "  [" << std::setw(2) << i << "] "
-                  << std::setw(16) << std::left << slots[i].key
-                  << " => " << slots[i].value << "\n";
+                  << std::setw(16) << std::left << rec->key
+                  << " => " << rec->value << "\n";
     }
 }

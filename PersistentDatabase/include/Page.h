@@ -1,54 +1,125 @@
 #ifndef PAGE_H
 #define PAGE_H
 
-#include <vector>
-#include <string>
+#include <array>
+#include <cstddef>
+#include <cstdint>
 #include <optional>
+#include <string>
+#include <vector>
 
 #include "Record.h"
 
 static constexpr size_t PAGE_SIZE = 4096;
-static constexpr size_t RECORD_SIZE = 64;
-static constexpr size_t MAX_RECORDS = PAGE_SIZE / RECORD_SIZE;
+static constexpr uint32_t PAGE_MAGIC = 0x50584442; // "PXDB"
 
-class Page
-{
+enum class PageType : uint16_t {
+    FREE = 0,
+    DATA = 1,
+    METADATA = 2,
+    BTREE_INTERNAL = 3,
+    BTREE_LEAF = 4
+};
+
+struct SlottedPageHeader {
+    uint32_t magic;
+    int32_t pageId;
+    uint16_t pageType;
+    uint16_t slotCount;
+    uint16_t liveCount;
+    uint16_t freeSpaceEnd;
+    int32_t nextPageId;
+    int32_t prevPageId;
+    uint64_t lsn;
+};
+
+struct SlotEntry {
+    uint16_t offset;
+    uint16_t keyLen;
+    uint16_t valLen;
+    uint16_t flags; // 0 = active, 1 = tombstone
+};
+
+struct DatabaseMetadata {
+    uint32_t formatVersion;
+    int32_t rootPageId;
+    int32_t nextPageId;
+    int32_t freeListHeadPageId;
+    uint64_t recordCount;
+    uint64_t checkpointLSN;
+};
+
+static_assert(sizeof(SlottedPageHeader) == 32, "SlottedPageHeader must be 32 bytes");
+static_assert(sizeof(SlotEntry) == 8, "SlotEntry must be 8 bytes");
+static_assert(sizeof(SlottedPageHeader) + sizeof(DatabaseMetadata) <= PAGE_SIZE,
+              "DatabaseMetadata must fit in Page 0");
+
+class Page {
 private:
-    std::vector<Record> slots;
-    size_t usedSpace;
-    int pageId;
+    alignas(8) std::array<uint8_t, PAGE_SIZE> data{};
+
+    SlottedPageHeader& header();
+    const SlottedPageHeader& header() const;
+
+    SlotEntry* slotPtr(size_t index);
+    const SlotEntry* slotPtr(size_t index) const;
+
+    size_t slotDirectoryEnd() const;
+    size_t activePayloadBytes() const;
+    int findSlotIndex(const std::string& key) const;
+    int findFreeSlotIndex() const;
+    void trimTrailingTombstones();
+    void compact();
+    std::optional<int> insertInternal(const std::string& key,
+                                      const std::string& value,
+                                      bool logOutput);
 
 public:
-    Page(int id);
-    bool insert(std::string &key, std::string &value);
-    std::optional<std::string> search(std::string &key);
-    bool remove(std::string &key);
-    void display();
+    static constexpr uint16_t SLOT_ACTIVE = 0;
+    static constexpr uint16_t SLOT_TOMBSTONE = 1;
+    static constexpr uint32_t CURRENT_FORMAT_VERSION = 2;
 
-    int getPageId()
-    {
-        return pageId;
-    }
+    Page(int id = -1, PageType type = PageType::DATA);
 
-    size_t getUsedSpace()
-    {
-        return usedSpace;
-    }
+    void init(int id, PageType type = PageType::DATA);
+    bool isValid() const;
 
-    size_t getFreeSpace()
-    {
-        return PAGE_SIZE - usedSpace;
-    }
+    std::optional<int> insertAndGetSlot(const std::string& key, const std::string& value);
+    bool insert(const std::string& key, const std::string& value);
+    void loadRecord(const std::string& key, const std::string& value);
+    std::optional<std::string> search(const std::string& key) const;
+    bool remove(const std::string& key);
+    void display() const;
 
-    size_t getRecordCount()
-    {
-        return slots.size();
-    }
+    std::optional<Record> getRecordAt(int slotIndex) const;
+    bool canInsert(const std::string& key, const std::string& value) const;
 
-    bool isFull()
-    {
-        return usedSpace + RECORD_SIZE > PAGE_SIZE;
-    }
+    // Metadata page helpers (for Page 0 with PageType::METADATA)
+    void initMetadata(int32_t nextPageId = 1,
+                      int32_t rootPageId = -1,
+                      int32_t freeListHeadPageId = -1,
+                      uint64_t recordCount = 0);
+    DatabaseMetadata getMetadata() const;
+    void setMetadata(const DatabaseMetadata& meta);
+
+    int getPageId() const { return header().pageId; }
+    PageType getPageType() const { return static_cast<PageType>(header().pageType); }
+    int32_t getNextPageId() const { return header().nextPageId; }
+    int32_t getPrevPageId() const { return header().prevPageId; }
+    void setNextPageId(int32_t id) { header().nextPageId = id; }
+    void setPrevPageId(int32_t id) { header().prevPageId = id; }
+
+    size_t getUsedSpace() const;
+    size_t getFreeSpace() const;
+    size_t getContiguousFreeSpace() const;
+    size_t getRecordCount() const { return header().liveCount; }
+    size_t getSlotCount() const { return header().slotCount; }
+    bool isFull() const;
+
+    std::vector<Record> getSlots() const;
+
+    const uint8_t* rawData() const { return data.data(); }
+    uint8_t* mutableRawData() { return data.data(); }
 };
 
 #endif

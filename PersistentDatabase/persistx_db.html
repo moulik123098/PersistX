@@ -1,0 +1,612 @@
+
+<div style="background:#0f1318;min-height:100vh;font-family:'IBM Plex Mono',monospace;color:#c8d8e8;padding-bottom:3rem;">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+.nav{background:#0a0d12;border-bottom:1px solid #1e2a38;padding:0 1.5rem;display:flex;align-items:center;justify-content:space-between;height:52px}
+.logo{display:flex;align-items:center;gap:10px}
+.logo-icon{width:32px;height:32px;background:#00d4ff15;border:1px solid #00d4ff33;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:14px;color:#00d4ff}
+.logo-text{font-size:13px;font-weight:600;color:#eaf4ff;letter-spacing:.05em}
+.logo-sub{font-size:10px;color:#5a7a96;letter-spacing:.08em}
+.nav-right{display:flex;align-items:center;gap:12px}
+.status-row{display:flex;align-items:center;gap:6px;font-size:11px}
+.dot{width:6px;height:6px;border-radius:50%;background:#00ffaa}
+.dot.crashed{background:#e05a5a}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+.dot.running{animation:blink 1.5s infinite}
+.status-txt{color:#00ffaa;letter-spacing:.1em;font-size:10px}
+.status-txt.crashed{color:#e05a5a}
+.clock{color:#5a7a96;font-size:11px}
+.crash-btn{background:#e05a5a11;border:1px solid #e05a5a44;border-radius:6px;padding:.35rem .9rem;font-family:inherit;font-size:11px;color:#e05a5a;cursor:pointer;display:flex;align-items:center;gap:6px;letter-spacing:.06em;transition:background .2s}
+.crash-btn:hover{background:#e05a5a22}
+.restart-btn{background:#00ffaa11;border:1px solid #00ffaa44;border-radius:6px;padding:.35rem .9rem;font-family:inherit;font-size:11px;color:#00ffaa;cursor:pointer;display:flex;align-items:center;gap:6px;letter-spacing:.06em;transition:background .2s}
+.restart-btn:hover{background:#00ffaa22}
+.wrap{max-width:960px;margin:0 auto;padding:1.5rem}
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:1.2rem}
+.stat{background:#111720;border:1px solid #1e2a38;border-radius:8px;padding:1rem 1.2rem}
+.stat-lbl{font-size:11px;color:#5a7a96;margin-bottom:.4rem;display:flex;align-items:center;gap:5px}
+.stat-lbl i{font-size:13px}
+.stat-val{font-size:22px;font-weight:600;color:#eaf4ff;line-height:1.1;margin-bottom:.15rem}
+.stat-val span{color:#00d4ff}
+.stat-sub{font-size:10px;color:#5a7a96;letter-spacing:.05em}
+.panel{background:#111720;border:1px solid #1e2a38;border-radius:10px;padding:1.2rem 1.4rem;margin-bottom:1.2rem}
+.ptitle{font-size:12px;color:#eaf4ff;letter-spacing:.08em;margin-bottom:1rem;display:flex;align-items:center;gap:8px}
+.ptitle i{font-size:15px;color:#00d4ff}
+.insert-row{display:flex;gap:10px;align-items:flex-end;margin-bottom:.8rem}
+.fwrap{display:flex;flex-direction:column;gap:5px;flex:1}
+.flbl{font-size:10px;color:#5a7a96;letter-spacing:.1em}
+.inp{background:#0a0d12;border:1px solid #1e2a38;border-radius:6px;padding:.45rem .8rem;font-family:inherit;font-size:12px;color:#c8d8e8;width:100%;outline:none;transition:border-color .2s}
+.inp:focus{border-color:#00d4ff44}
+.inp::placeholder{color:#2a3a4a}
+.inp:disabled{opacity:.4;cursor:not-allowed}
+.ibtn{background:#00d4ff11;border:1px solid #00d4ff44;border-radius:6px;padding:.45rem 1rem;font-family:inherit;font-size:11px;color:#00d4ff;cursor:pointer;display:flex;align-items:center;gap:5px;white-space:nowrap;transition:background .2s;letter-spacing:.04em}
+.ibtn:hover{background:#00d4ff22}
+.ibtn:disabled{opacity:.3;cursor:not-allowed}
+.ibtn i{font-size:14px}
+.sdiv{font-size:9px;color:#2a3a4a;letter-spacing:.15em;margin:.4rem 0 .6rem}
+.recs{display:flex;flex-wrap:wrap;gap:7px}
+.rpill{background:#0a0d12;border:1px solid #1e2a38;border-radius:6px;padding:.25rem .65rem;font-size:11px;color:#c8d8e8;display:flex;align-items:center;gap:7px;cursor:pointer;transition:border-color .2s}
+.rpill:hover{border-color:#e05a5a44}
+.rkey{color:#00d4ff}.rval{color:#5a7a96}.rdel{color:#2a3a4a;font-size:10px;transition:color .2s}
+.rpill:hover .rdel{color:#e05a5a}
+.mid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:1.2rem}
+.bbar-lbl{display:flex;justify-content:space-between;font-size:10px;color:#5a7a96;margin-bottom:.4rem}
+.bbar{height:4px;background:#1e2a38;border-radius:2px;overflow:hidden;margin-bottom:.8rem}
+.bfill{height:100%;background:#00d4ff;border-radius:2px;transition:width .5s}
+.slots{display:flex;flex-wrap:wrap;gap:6px}
+.slot{width:42px;height:42px;border-radius:6px;border:1px solid #1e2a38;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10px;position:relative}
+.slot.occ{background:#00d4ff08;border-color:#00d4ff25}
+.slot.dirty{border-color:#f59e0b44;background:#f59e0b08}
+.sdot{width:5px;height:5px;border-radius:50%;background:#f59e0b;position:absolute;top:3px;right:3px}
+.sid{font-size:10px;color:#00d4ff;font-weight:600}.sts{font-size:9px;color:#5a7a96}
+.pgrow{display:flex;align-items:center;gap:8px;margin:.45rem 0;font-size:11px}
+.pgid{color:#00d4ff;min-width:58px}.pgcnt{color:#5a7a96;min-width:48px}
+.pgprog{flex:1;height:3px;background:#1e2a38;border-radius:2px;overflow:hidden}
+.pgfill{height:100%;background:#7c6af7;border-radius:2px;transition:width .5s}
+.dbadge{font-size:9px;padding:.12rem .35rem;border-radius:3px;background:#f59e0b11;border:1px solid #f59e0b33;color:#f59e0b;letter-spacing:.05em}
+.cbadge{font-size:9px;padding:.12rem .35rem;border-radius:3px;background:#00ffaa11;border:1px solid #00ffaa33;color:#00ffaa;letter-spacing:.05em}
+.bot{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:1.2rem}
+.wrow{display:flex;align-items:center;gap:7px;padding:.35rem 0;border-bottom:1px solid #1e2a3820;font-size:11px}
+.wrow:last-child{border-bottom:none}
+.wop{font-size:9px;padding:.12rem .35rem;border-radius:3px;letter-spacing:.05em}
+.wins{background:#00d4ff11;border:1px solid #00d4ff33;color:#00d4ff}
+.wrem{background:#e05a5a11;border:1px solid #e05a5a33;color:#e05a5a}
+.wkey{color:#c8d8e8;flex:1}.warr{color:#5a7a96;font-size:10px}.wval{color:#5a7a96}.wtm{color:#2a3a4a;font-size:10px;margin-left:auto}
+.itbl{width:100%;font-size:11px;border-collapse:collapse}
+.itbl th{font-size:9px;color:#5a7a96;letter-spacing:.12em;text-transform:uppercase;padding:.3rem .35rem;text-align:left;border-bottom:1px solid #1e2a38}
+.itbl td{padding:.32rem .35rem;border-bottom:1px solid #1e2a3820;font-size:11px}
+.itbl td:first-child{color:#00d4ff}.itbl td:nth-child(2){color:#7c6af7}.itbl td:nth-child(3){color:#00ffaa}
+.dfile{display:flex;align-items:center;gap:9px;padding:.45rem 0;border-bottom:1px solid #1e2a3820;font-size:11px}
+.dfile:last-child{border-bottom:none}
+.dfile i{font-size:13px;color:#5a7a96}.dfname{color:#c8d8e8;flex:1}.dfmeta{color:#5a7a96;font-size:10px}.dfsz{color:#7c6af7;font-size:10px;min-width:38px;text-align:right}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:1rem}
+.abtn{background:#0a0d12;border:1px solid #1e2a38;border-radius:6px;padding:.4rem .9rem;font-family:inherit;font-size:11px;color:#c8d8e8;cursor:pointer;display:flex;align-items:center;gap:5px;transition:all .2s;letter-spacing:.04em}
+.abtn:hover{border-color:#00d4ff44;color:#00d4ff}
+.abtn.red:hover{border-color:#e05a5a44;color:#e05a5a}
+.abtn i{font-size:13px}
+.crash-overlay{background:#0a0d1299;border:1px solid #e05a5a44;border-radius:10px;padding:2rem;text-align:center;margin-bottom:1.2rem}
+.crash-title{font-size:16px;color:#e05a5a;font-weight:600;margin-bottom:.5rem;letter-spacing:.05em}
+.crash-sub{font-size:11px;color:#5a7a96;margin-bottom:1.2rem;line-height:1.7}
+.crash-detail{font-size:10px;color:#2a3a4a;font-family:inherit;margin-bottom:1rem;line-height:1.8;text-align:left;background:#0a0d12;border:1px solid #1e2a38;border-radius:6px;padding:.8rem 1rem}
+.recovery-log{background:#0a0d12;border:1px solid #00ffaa22;border-radius:6px;padding:.8rem 1rem;margin-bottom:1rem;text-align:left;display:none}
+.rlog-line{font-size:10px;line-height:1.9}
+.rlog-line.ok{color:#00ffaa}.rlog-line.dim{color:#5a7a96}.rlog-line.hi{color:#00d4ff}
+.srow{display:flex;gap:8px;margin-bottom:.8rem}
+.sres{font-size:11px;padding:.35rem .7rem;background:#0a0d12;border:1px solid #1e2a38;border-radius:6px;min-height:30px;display:flex;align-items:center;color:#5a7a96;display:none}
+.found{color:#00ffaa}.notfound{color:#e05a5a}
+.pchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:.3rem}
+.pchip{font-size:10px;padding:.18rem .45rem;background:#7c6af711;border:1px solid #7c6af733;border-radius:4px;color:#7c6af7}
+.wchk{background:#00ffaa0d;border-top:1px dashed #00ffaa22;border-bottom:1px dashed #00ffaa22;margin:.25rem 0;padding:.28rem .35rem;font-size:10px;color:#00ffaa88;letter-spacing:.1em;display:flex;align-items:center;gap:6px}
+.wchk i{font-size:11px}
+.wop.wchkbadge{background:#00ffaa11;border:1px solid #00ffaa33;color:#00ffaa}
+</style>
+
+<div class="nav">
+  <div class="logo">
+    <div class="logo-icon"><i class="ti ti-database" aria-hidden="true"></i></div>
+    <div>
+      <div class="logo-text">PageDB</div>
+      <div class="logo-sub">storage engine · v1.0</div>
+    </div>
+  </div>
+  <div class="nav-right">
+    <div class="status-row">
+      <span class="dot running" id="sdot"></span>
+      <span class="status-txt" id="stxt">running</span>
+    </div>
+    <span class="clock" id="clock"></span>
+    <button class="crash-btn" id="crash-btn" onclick="doCrash()"><i class="ti ti-bolt" aria-hidden="true"></i> crash</button>
+    <button class="restart-btn" id="restart-btn" onclick="doRestart()" style="display:none"><i class="ti ti-player-play" aria-hidden="true"></i> restart</button>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <div id="crash-screen" style="display:none">
+    <div class="crash-overlay">
+      <div class="crash-title"><i class="ti ti-bolt" aria-hidden="true"></i> &nbsp;PROCESS CRASHED</div>
+      <div class="crash-sub">The database process was killed. Memory was wiped.<br>WAL log survived on disk — recovery pending on restart.</div>
+      <div class="crash-detail" id="crash-detail"></div>
+      <div class="recovery-log" id="recovery-log"></div>
+      <button class="restart-btn" onclick="doRestart()" style="margin:0 auto;display:inline-flex"><i class="ti ti-player-play" aria-hidden="true"></i> restart process</button>
+    </div>
+  </div>
+
+  <div id="main-ui">
+    <div class="stats-row">
+      <div class="stat">
+        <div class="stat-lbl"><i class="ti ti-file" aria-hidden="true"></i> pages</div>
+        <div class="stat-val" id="s-pages">1</div>
+        <div class="stat-sub">allocated on disk</div>
+      </div>
+      <div class="stat">
+        <div class="stat-lbl"><i class="ti ti-list" aria-hidden="true"></i> records</div>
+        <div class="stat-val" id="s-recs">0</div>
+        <div class="stat-sub">across all pages</div>
+      </div>
+      <div class="stat">
+        <div class="stat-lbl"><i class="ti ti-cpu" aria-hidden="true"></i> buffer</div>
+        <div class="stat-val"><span id="s-buf">1</span>/10</div>
+        <div class="stat-sub">pages cached</div>
+      </div>
+      <div class="stat">
+        <div class="stat-lbl"><i class="ti ti-history" aria-hidden="true"></i> wal entries</div>
+        <div class="stat-val" id="s-wal">0</div>
+        <div class="stat-sub">pending flush</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="ptitle"><i class="ti ti-plus" aria-hidden="true"></i> insert record</div>
+      <div class="insert-row">
+        <div class="fwrap"><div class="flbl">key</div><input class="inp" id="ikey" placeholder="e.g. user:001"/></div>
+        <div class="fwrap"><div class="flbl">value</div><input class="inp" id="ival" placeholder="e.g. Alice"/></div>
+        <button class="ibtn" id="ibtn" onclick="doInsert()"><i class="ti ti-plus" aria-hidden="true"></i> insert</button>
+      </div>
+      <div class="sdiv">stored records</div>
+      <div class="recs" id="recs"><span style="font-size:11px;color:#2a3a4a">no records yet</span></div>
+    </div>
+
+    <div class="panel">
+      <div class="ptitle"><i class="ti ti-search" aria-hidden="true"></i> query engine</div>
+      <div class="srow">
+        <div class="fwrap" style="max-width:190px"><div class="flbl">exact lookup · O(log n)</div><input class="inp" id="isrch" placeholder="key..."/></div>
+        <button class="ibtn" style="align-self:flex-end" onclick="doSearch()"><i class="ti ti-search" aria-hidden="true"></i> get</button>
+        <div class="fwrap" style="max-width:170px"><div class="flbl">prefix filter · O(log n+k)</div><input class="inp" id="ipfx" placeholder="prefix..."/></div>
+        <button class="ibtn" style="align-self:flex-end" onclick="doPrefix()"><i class="ti ti-filter" aria-hidden="true"></i> filter</button>
+      </div>
+      <div class="sres" id="sres"></div>
+      <div class="pchips" id="pchips"></div>
+    </div>
+
+    <div class="mid">
+      <div class="panel" style="margin:0">
+        <div class="ptitle"><i class="ti ti-cpu" aria-hidden="true"></i> buffer pool · lru cache</div>
+        <div class="bbar-lbl"><span>occupancy</span><span id="blbl">1/10 pages</span></div>
+        <div class="bbar"><div class="bfill" id="bfill" style="width:10%"></div></div>
+        <div class="slots" id="slots"></div>
+      </div>
+      <div class="panel" style="margin:0">
+        <div class="ptitle"><i class="ti ti-files" aria-hidden="true"></i> page manager</div>
+        <div id="pglist"></div>
+      </div>
+    </div>
+
+    <div class="bot">
+      <div class="panel" style="margin:0">
+        <div class="ptitle"><i class="ti ti-history" aria-hidden="true"></i> write-ahead log</div>
+        <div id="wallist"><span style="font-size:11px;color:#2a3a4a">no entries</span></div>
+      </div>
+      <div class="panel" style="margin:0">
+        <div class="ptitle"><i class="ti ti-sort-ascending" aria-hidden="true"></i> query index</div>
+        <table class="itbl"><thead><tr><th>key</th><th>page</th><th>slot</th></tr></thead><tbody id="itbody"></tbody></table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="ptitle"><i class="ti ti-database" aria-hidden="true"></i> disk manager · data/</div>
+      <div id="dfiles"></div>
+      <div class="acts">
+        <button class="abtn" onclick="doFlush()"><i class="ti ti-device-floppy" aria-hidden="true"></i> flush all dirty</button>
+        <button class="abtn" onclick="doRebuild()"><i class="ti ti-refresh" aria-hidden="true"></i> rebuild index</button>
+        <button class="abtn red" onclick="doClear()"><i class="ti ti-trash" aria-hidden="true"></i> clear all</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const BUFFER_CAP = 10, MAX_PER_PAGE = 64, RECORD_SIZE = 64;
+
+// disk = durable storage that survives crashes (simulates on-disk files)
+// wal entries are objects: { op:'INSERT'|'REMOVE'|'CHECKPOINT', key, val, time }
+let disk = { pages: [{ id: 0, records: [] }], wal: [], nextPageId: 1 };
+
+let mem = {
+  pages: [{ id: 0, records: [], dirty: false }],
+  wal: [],      // full WAL log including CHECKPOINT markers (mirrors wal.log)
+  cache: { 0: 1 },
+  curTime: 1,
+  nextPageId: 1,
+  index: {}
+};
+
+let crashed = false;
+
+function ts() { return new Date().toLocaleTimeString(); }
+
+// readPending() — mirrors WALManager::readPending() exactly:
+// scan forward, clear window on CHECKPOINT, return what remains after last checkpoint
+function walReadPending(walLog) {
+  let window = [];
+  for (const e of walLog) {
+    if (e.op === 'CHECKPOINT') { window = []; continue; }
+    window.push(e);
+  }
+  return window;
+}
+
+// Count only pending (post-last-checkpoint) WAL entries for the stat badge
+function walPendingCount() { return walReadPending(mem.wal).length; }
+
+function showToast(msg, col) {
+  let t = document.getElementById('_toast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = '_toast';
+    t.style.cssText = 'position:fixed;bottom:1.2rem;left:50%;transform:translateX(-50%);background:#111720;border-radius:7px;padding:.5rem 1.1rem;font-size:11px;opacity:0;pointer-events:none;transition:opacity .3s;z-index:99;letter-spacing:.06em;font-family:inherit';
+    document.body.appendChild(t);
+  }
+  t.textContent = msg;
+  t.style.border = '1px solid ' + (col || '#00d4ff') + '44';
+  t.style.color = col || '#00d4ff';
+  t.style.opacity = 1;
+  clearTimeout(t._tid);
+  t._tid = setTimeout(() => t.style.opacity = 0, 2200);
+}
+
+function totalRecs() { return mem.pages.reduce((s, p) => s + p.records.length, 0); }
+function cachedCnt() { return Object.keys(mem.cache).length; }
+function pendingWalEntries() { return walReadPending(mem.wal); }
+
+function touch(id) { mem.curTime++; mem.cache[id] = mem.curTime; }
+
+function getLastPg() { return mem.pages[mem.pages.length - 1]; }
+
+function doInsert() {
+  if (crashed) return;
+  const key = document.getElementById('ikey').value.trim();
+  const val = document.getElementById('ival').value.trim();
+  if (!key || !val) { showToast('key and value required', '#e05a5a'); return; }
+
+  // WAL is durable — write to both mem.wal and disk.wal immediately
+  const entry = { op: 'INSERT', key, val, time: ts() };
+  mem.wal.push(entry);
+  disk.wal.push({ ...entry });   // survives crash
+
+  let pg = getLastPg();
+  if (pg.records.length >= MAX_PER_PAGE) {
+    const np = { id: mem.nextPageId++, records: [], dirty: false };
+    mem.pages.push(np);
+    mem.cache[np.id] = ++mem.curTime;
+    pg = np;
+    showToast('page full — allocated page_' + pg.id);
+  }
+
+  const ei = pg.records.findIndex(r => r.key === key);
+  if (ei >= 0) { pg.records[ei].val = val; showToast('updated ' + key); }
+  else { pg.records.push({ key, val }); showToast('inserted ' + key); }
+
+  pg.dirty = true;
+  touch(pg.id);
+  mem.index[key] = { pageId: pg.id, slot: pg.records.length - 1 };
+
+  document.getElementById('ikey').value = '';
+  document.getElementById('ival').value = '';
+  render();
+}
+
+function doDelete(key) {
+  if (crashed) return;
+  const entry = { op: 'REMOVE', key, val: '', time: ts() };
+  mem.wal.push(entry);
+  disk.wal.push({ ...entry });   // WAL is durable — survives crash
+  for (const pg of mem.pages) {
+    const i = pg.records.findIndex(r => r.key === key);
+    if (i >= 0) {
+      pg.records.splice(i, 1);
+      pg.dirty = true;
+      touch(pg.id);
+      delete mem.index[key];
+      Object.values(mem.index).forEach(v => { if (v.pageId === pg.id && v.slot > i) v.slot--; });
+      showToast('removed ' + key, '#e05a5a');
+      render();
+      return;
+    }
+  }
+  showToast('key not found', '#e05a5a');
+}
+
+function doSearch() {
+  const key = document.getElementById('isrch').value.trim();
+  if (!key) return;
+  const el = document.getElementById('sres');
+  el.style.display = 'flex';
+  if (mem.index[key] !== undefined) {
+    const { pageId, slot } = mem.index[key];
+    const pg = mem.pages.find(p => p.id === pageId);
+    const rec = pg && pg.records[slot];
+    if (rec) {
+      touch(pageId);
+      el.innerHTML = '<span class="found">found · page_' + pageId + ' slot ' + slot + ' → ' + rec.val + '</span>';
+      render(); return;
+    }
+  }
+  el.innerHTML = '<span class="notfound">not found</span>';
+}
+
+function doPrefix() {
+  const pfx = document.getElementById('ipfx').value.trim();
+  if (!pfx) return;
+  const keys = Object.keys(mem.index).filter(k => k.startsWith(pfx)).sort();
+  const el = document.getElementById('pchips');
+  el.innerHTML = keys.length ? keys.map(k => '<div class="pchip">' + k + '</div>').join('') : '<span style="font-size:11px;color:#e05a5a">no matches</span>';
+  showToast(keys.length + ' match(es)');
+}
+
+function doFlush() {
+  mem.pages.forEach(pg => {
+    pg.dirty = false;
+    const di = disk.pages.findIndex(p => p.id === pg.id);
+    if (di >= 0) disk.pages[di].records = pg.records.map(r => ({ ...r }));
+    else disk.pages.push({ id: pg.id, records: pg.records.map(r => ({ ...r })) });
+  });
+  // mirrors WALManager::writeCheckpoint() — appends CHECKPOINT marker, does NOT clear the log
+  // readPending() will skip everything before this marker on recovery
+  mem.wal.push({ op: 'CHECKPOINT', key: '', val: '', time: ts() });
+  disk.wal = mem.wal.map(e => ({ ...e }));   // persist wal.log to disk
+  disk.nextPageId = mem.nextPageId;
+  showToast('[WAL] Checkpoint written — all ops before this point are safely on disk', '#00ffaa');
+  render();
+}
+
+function doRebuild() {
+  mem.index = {};
+  mem.pages.forEach(pg => pg.records.forEach((r, i) => { mem.index[r.key] = { pageId: pg.id, slot: i }; }));
+  showToast('index rebuilt — ' + Object.keys(mem.index).length + ' entries');
+  render();
+}
+
+function doClear() {
+  disk = { pages: [{ id: 0, records: [] }], wal: [], nextPageId: 1 };
+  mem = { pages: [{ id: 0, records: [], dirty: false }], wal: [], cache: { 0: 1 }, curTime: 1, nextPageId: 1, index: {} };
+  document.getElementById('sres').style.display = 'none';
+  document.getElementById('pchips').innerHTML = '';
+  showToast('database cleared', '#e05a5a');
+  render();
+}
+
+function doCrash() {
+  if (crashed) return;
+  crashed = true;
+
+  const walEntries = walReadPending(mem.wal);   // only entries after last checkpoint are pending
+  const dirtyPages = mem.pages.filter(p => p.dirty).map(p => p.id);
+
+  const detail = document.getElementById('crash-detail');
+  detail.innerHTML =
+    '<span style="color:#e05a5a">SIGSEGV · process killed at ' + ts() + '</span>\n\n' +
+    '<span style="color:#5a7a96">memory wiped:</span>\n' +
+    '  · buffer pool cleared (' + cachedCnt() + ' pages lost)\n' +
+    '  · in-memory index lost (' + Object.keys(mem.index).length + ' entries)\n' +
+    (dirtyPages.length ? '  · <span style="color:#f59e0b">' + dirtyPages.length + ' dirty page(s) NOT yet flushed to disk</span>\n' : '  · all pages were clean\n') +
+    '\n<span style="color:#00ffaa">survived on disk:</span>\n' +
+    '  · ' + disk.pages.length + ' page file(s) in data/\n' +
+    '  · wal.log with ' + walEntries.length + ' pending entr' + (walEntries.length === 1 ? 'y' : 'ies');
+
+  document.getElementById('sdot').className = 'dot crashed';
+  document.getElementById('stxt').textContent = 'crashed';
+  document.getElementById('stxt').className = 'status-txt crashed';
+  document.getElementById('crash-btn').style.display = 'none';
+  document.getElementById('restart-btn').style.display = 'flex';
+  document.getElementById('crash-screen').style.display = 'block';
+  document.getElementById('main-ui').style.display = 'none';
+}
+
+function doRestart() {
+  const rlog = document.getElementById('recovery-log');
+  rlog.style.display = 'block';
+  rlog.innerHTML = '';
+
+  const log = (msg, cls) => {
+    const d = document.createElement('div');
+    d.className = 'rlog-line ' + (cls || 'dim');
+    d.textContent = msg;
+    rlog.appendChild(d);
+  };
+
+  log('[' + ts() + '] process starting...', 'dim');
+  log('[' + ts() + '] DiskManager: scanning data/ directory...', 'dim');
+
+  // Restore pages from disk (simulates DiskManager::readAllPages)
+  const restoredPages = disk.pages.map(p => ({
+    id: p.id,
+    records: p.records.map(r => ({ ...r })),
+    dirty: false
+  }));
+
+  restoredPages.forEach(p => {
+    log('[DISK] Loaded page_' + p.id + '.txt (' + p.records.length + ' records)', 'hi');
+  });
+
+  // readPending() — scan disk WAL, reset window on CHECKPOINT, replay remainder
+  // mirrors WALManager::readPending() + PageManager::recoverFromWAL() exactly
+  const walEntries = walReadPending(disk.wal);
+  let recovered = 0;
+
+  if (walEntries.length > 0) {
+    log('[WAL] Found ' + walEntries.length + ' unfinished operation(s) since last checkpoint. Redoing...', 'ok');
+
+    for (const entry of walEntries) {
+      if (entry.op === 'INSERT') {
+        // Pass 1: try to update an existing record (same as C++ recoverFromWAL pass 1)
+        let found = false;
+        for (const pg of restoredPages) {
+          const ei = pg.records.findIndex(r => r.key === entry.key);
+          if (ei >= 0) {
+            pg.records[ei].val = entry.val;
+            found = true;
+            break;
+          }
+        }
+        // Pass 2: insert into first non-full page, or allocate a new one (mirrors C++ allocatePage())
+        if (!found) {
+          let target = restoredPages.find(pg => pg.records.length < MAX_PER_PAGE);
+          if (!target) {
+            // No page exists or all full — allocate a new page (mirrors allocatePage())
+            const newId = restoredPages.length > 0
+              ? Math.max(...restoredPages.map(p => p.id)) + 1
+              : 0;
+            target = { id: newId, records: [], dirty: false };
+            restoredPages.push(target);
+            log('[PAGE MANAGER] Allocated new page_' + newId + ' during WAL redo', 'hi');
+          }
+          target.records.push({ key: entry.key, val: entry.val });
+          found = true;
+        }
+        log('[WAL REDO] INSERT key="' + entry.key + '"', 'ok');
+        recovered++;
+      } else if (entry.op === 'REMOVE') {
+        // mirrors C++ recoverFromWAL REMOVE branch
+        for (const pg of restoredPages) {
+          const i = pg.records.findIndex(r => r.key === entry.key);
+          if (i >= 0) { pg.records.splice(i, 1); break; }
+        }
+        log('[WAL REDO] REMOVE key="' + entry.key + '"', 'ok');
+        recovered++;
+      }
+    }
+
+    // mirrors: for (auto& page : pages) disk.writePage(page);
+    log('[WAL] Redo complete. State restored from crash.', 'ok');
+  } else {
+    log('[WAL] No pending entries — clean shutdown detected', 'dim');
+  }
+
+  log('[INDEX] Building index...', 'dim');
+
+  setTimeout(() => {
+    mem = {
+      pages: restoredPages,
+      wal: [],    // WAL is reset after recovery (mirrors wal.writeCheckpoint() post-redo)
+      cache: {},
+      curTime: 0,
+      nextPageId: restoredPages.length > 0 ? Math.max(...restoredPages.map(p => p.id)) + 1 : 1,
+      index: {}
+    };
+
+    // mirrors QueryEngine::BuildIndex()
+    let idxTotal = 0;
+    restoredPages.forEach(pg => {
+      mem.curTime++;
+      mem.cache[pg.id] = mem.curTime;
+      pg.records.forEach((r, i) => { mem.index[r.key] = { pageId: pg.id, slot: i }; idxTotal++; });
+    });
+
+    // mirrors: disk.writePage() for each recovered page + wal.writeCheckpoint()
+    disk.pages = restoredPages.map(p => ({ id: p.id, records: p.records.map(r => ({ ...r })) }));
+    disk.wal = [];
+
+    log('[INDEX] Built with ' + idxTotal + ' entries.', 'ok');
+    log('[PAGE MANAGER] Restored ' + restoredPages.length + ' page(s).', 'ok');
+
+    setTimeout(() => {
+      crashed = false;
+      document.getElementById('sdot').className = 'dot running';
+      document.getElementById('stxt').textContent = 'running';
+      document.getElementById('stxt').className = 'status-txt';
+      document.getElementById('crash-btn').style.display = 'flex';
+      document.getElementById('restart-btn').style.display = 'none';
+      document.getElementById('crash-screen').style.display = 'none';
+      document.getElementById('main-ui').style.display = 'block';
+      document.getElementById('sres').style.display = 'none';
+      document.getElementById('pchips').innerHTML = '';
+      showToast('recovered ' + recovered + ' operation(s) from WAL', '#00ffaa');
+      render();
+    }, 900);
+  }, 600);
+}
+
+function render() {
+  const allRecs = mem.pages.flatMap(p => p.records);
+  document.getElementById('s-pages').textContent = mem.pages.length;
+  document.getElementById('s-recs').textContent = totalRecs();
+  document.getElementById('s-buf').textContent = cachedCnt();
+  document.getElementById('s-wal').textContent = walPendingCount();
+
+  const rl = document.getElementById('recs');
+  rl.innerHTML = allRecs.length ? allRecs.map(r =>
+    '<div class="rpill" onclick="doDelete(\'' + r.key.replace(/'/g,"\\'") + '\')">' +
+    '<span class="rkey">' + r.key + '</span><span class="rval">→ ' + r.val + '</span><span class="rdel">✕</span></div>'
+  ).join('') : '<span style="font-size:11px;color:#2a3a4a">no records yet</span>';
+
+  const cached = Object.keys(mem.cache);
+  const pct = Math.round((cached.length / BUFFER_CAP) * 100);
+  document.getElementById('bfill').style.width = pct + '%';
+  document.getElementById('bfill').style.background = pct > 80 ? '#f59e0b' : '#00d4ff';
+  document.getElementById('blbl').textContent = cached.length + '/10 pages';
+
+  document.getElementById('slots').innerHTML =
+    cached.map(id => {
+      const pg = mem.pages.find(p => p.id == id);
+      const d = pg && pg.dirty;
+      return '<div class="slot occ ' + (d ? 'dirty' : '') + '">' +
+        (d ? '<div class="sdot"></div>' : '') +
+        '<div class="sid">p' + id + '</div><div class="sts">t' + mem.cache[id] + '</div></div>';
+    }).join('') + Array(Math.max(0, 4 - cached.length)).fill('<div class="slot"></div>').join('');
+
+  document.getElementById('pglist').innerHTML = mem.pages.map(pg => {
+    const fill = Math.round((pg.records.length / MAX_PER_PAGE) * 100);
+    return '<div class="pgrow"><span class="pgid">page_' + pg.id + '</span><span class="pgcnt">' + pg.records.length + '/64</span>' +
+      '<div class="pgprog"><div class="pgfill" style="width:' + fill + '%"></div></div>' +
+      '<span class="' + (pg.dirty ? 'dbadge' : 'cbadge') + '">' + (pg.dirty ? 'dirty' : 'clean') + '</span></div>';
+  }).join('');
+
+  const wl = document.getElementById('wallist');
+  // Show last 6 entries (including checkpoints) from the full log
+  const recentWal = mem.wal.slice(-6).reverse();
+  wl.innerHTML = recentWal.length ? recentWal.map(e => {
+    if (e.op === 'CHECKPOINT') {
+      return '<div class="wchk"><i class="ti ti-flag-check"></i>CHECKPOINT — all prior ops flushed to disk<span class="wtm" style="margin-left:auto">' + e.time + '</span></div>';
+    }
+    return '<div class="wrow"><span class="wop ' + (e.op === 'INSERT' ? 'wins' : 'wrem') + '">' + e.op + '</span>' +
+      '<span class="wkey">' + e.key + '</span>' +
+      (e.val ? '<span class="warr">→</span><span class="wval">' + e.val + '</span>' : '') +
+      '<span class="wtm">' + e.time + '</span></div>';
+  }).join('') : '<span style="font-size:11px;color:#2a3a4a">no entries</span>';
+
+  const sorted = Object.entries(mem.index).sort((a, b) => a[0].localeCompare(b[0]));
+  document.getElementById('itbody').innerHTML = sorted.length ? sorted.map(([k, v]) =>
+    '<tr><td>' + k + '</td><td>page_' + v.pageId + '</td><td>' + v.slot + '</td></tr>'
+  ).join('') : '<tr><td colspan="3" style="color:#2a3a4a">empty</td></tr>';
+
+  const diskPending = walReadPending(disk.wal).length;
+  document.getElementById('dfiles').innerHTML = disk.pages.map(pg =>
+    '<div class="dfile"><i class="ti ti-file-text" aria-hidden="true"></i>' +
+    '<span class="dfname">page_' + pg.id + '.txt</span>' +
+    '<span class="dfmeta">' + pg.records.length + ' records</span>' +
+    '<span class="dfsz">' + (pg.records.length * RECORD_SIZE) + ' B</span></div>'
+  ).join('') + (disk.wal.length ?
+    '<div class="dfile"><i class="ti ti-history" aria-hidden="true"></i>' +
+    '<span class="dfname">wal.log</span>' +
+    '<span class="dfmeta">' + disk.wal.length + ' entries · ' + diskPending + ' pending</span>' +
+    '<span class="dfsz" style="color:' + (diskPending > 0 ? '#f59e0b' : '#00ffaa') + '">' + (diskPending > 0 ? 'pending' : 'checkpointed') + '</span></div>' : '');
+}
+
+setInterval(() => { document.getElementById('clock').textContent = new Date().toLocaleTimeString(); }, 1000);
+document.getElementById('clock').textContent = new Date().toLocaleTimeString();
+document.getElementById('ikey').addEventListener('keydown', e => { if(e.key==='Enter') document.getElementById('ival').focus(); });
+document.getElementById('ival').addEventListener('keydown', e => { if(e.key==='Enter') doInsert(); });
+document.getElementById('isrch').addEventListener('keydown', e => { if(e.key==='Enter') doSearch(); });
+render();
+</script>
