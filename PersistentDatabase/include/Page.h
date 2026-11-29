@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "Record.h"
@@ -93,6 +94,21 @@ public:
 
     std::optional<Record> getRecordAt(int slotIndex) const;
     bool canInsert(const std::string& key, const std::string& value) const;
+
+    // Sorted B+ Tree node operations (BTREE_LEAF / BTREE_INTERNAL)
+    std::string_view getKeyViewAt(int slotIndex) const;
+    std::string_view getValueViewAt(int slotIndex) const;
+    int32_t getChildAt(int slotIndex) const;
+    int btreeLowerBound(std::string_view key) const;
+    int btreeUpperBound(std::string_view key) const;
+    bool btreeCanInsert(std::string_view key, std::string_view value) const;
+    bool btreeInsertSorted(std::string_view key, std::string_view value, bool* wasUpdate = nullptr);
+    bool btreeInsertChild(std::string_view key, int32_t childPageId);
+    bool btreeRemoveAt(int slotIndex);
+    void btreeUpdateChildAt(int slotIndex, int32_t childPageId);
+    void btreeClearEntries();
+    int32_t getLeftmostChildPageId() const { return header().prevPageId; }
+    void setLeftmostChildPageId(int32_t id) { header().prevPageId = id; }
 
     // Metadata page helpers (for Page 0 with PageType::METADATA)
     void initMetadata(int32_t nextPageId = 1,

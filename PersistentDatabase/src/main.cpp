@@ -101,7 +101,11 @@ void dbgMenuOption(int num, const std::string& desc, bool danger = false) {
 // [DEBUG] Full TUI Menu — replaces the original plain Menu()
 // ============================================================
 void Menu() {
+#ifdef _WIN32
     system("cls"); // [DEBUG] clear screen on Windows
+#else
+    std::cout << "\033[2J\033[H";
+#endif
 
     std::cout << "\n";
     // [DEBUG] Title box
@@ -182,12 +186,14 @@ void dbgPause() {
 // ============================================================
 int main()
 {
+#ifdef _WIN32
     system("color 0"); // [DEBUG] enables ANSI color support on Windows — no windows.h needed
+#endif
 
     PageManager pm; // original — untouched
     dbgLog("INIT", "PageManager initialized", FG_BGREEN); // [DEBUG] log
 
-    QueryEngine qe(pm.getBuffer(), pm.getPageIds()); // original — untouched
+    QueryEngine qe(pm.getTree()); // backed by on-disk B+ Tree
     dbgLog("INIT", "QueryEngine initialized", FG_BGREEN); // [DEBUG] log
 
     pm.setQueryEngine(&qe); // original — untouched
