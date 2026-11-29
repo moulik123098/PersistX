@@ -36,8 +36,12 @@ private:
     int32_t nextPageId;
     int32_t freeListHeadPageId;
     uint64_t recordCount;
+    uint64_t checkpointLSN;
+    uint64_t lastAppliedLSN;
+    uint64_t activeOpLSN;
 
     void syncMetadata();
+    void stampLSN(Page& page) const;
     int allocateNodePage(PageType type);
     void freeNodePage(int pageId);
 
@@ -72,9 +76,9 @@ public:
     void initEmptyTree();
 
     // Returns true if a new key was inserted, false if an existing key was updated.
-    bool insert(const std::string& key, const std::string& value);
+    bool insert(const std::string& key, const std::string& value, uint64_t lsn = 0);
     std::optional<std::string> get(const std::string& key);
-    bool remove(const std::string& key);
+    bool remove(const std::string& key, uint64_t lsn = 0);
 
     std::vector<Record> listAll();
     std::vector<Record> filterByPrefix(const std::string& prefix);
@@ -84,6 +88,8 @@ public:
     int32_t getNextPageId() const { return nextPageId; }
     int32_t getFreeListHeadPageId() const { return freeListHeadPageId; }
     size_t getRecordCount() const { return static_cast<size_t>(recordCount); }
+    uint64_t getCheckpointLSN() const { return checkpointLSN; }
+    uint64_t getLastAppliedLSN() const { return lastAppliedLSN; }
     int getTreeHeight();
     size_t getNodeCount();
 

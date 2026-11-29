@@ -122,8 +122,10 @@ public:
     PageType getPageType() const { return static_cast<PageType>(header().pageType); }
     int32_t getNextPageId() const { return header().nextPageId; }
     int32_t getPrevPageId() const { return header().prevPageId; }
+    uint64_t getLSN() const { return header().lsn; }
     void setNextPageId(int32_t id) { header().nextPageId = id; }
     void setPrevPageId(int32_t id) { header().prevPageId = id; }
+    void setLSN(uint64_t lsn) { header().lsn = lsn; }
 
     size_t getUsedSpace() const;
     size_t getFreeSpace() const;

@@ -26,6 +26,7 @@ public:
     std::optional<Page> readPage(int pageId);
     std::vector<Page> readAllPages();
     void deletePage(int pageId);
+    void sync();
 
     size_t getPageCount() const;
     const std::string& getDbPath() const { return dbPath; }

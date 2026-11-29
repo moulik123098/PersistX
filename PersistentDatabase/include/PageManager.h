@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "BPlusTree.h"
 #include "BufferPool.h"
@@ -20,7 +21,7 @@ private:
     WALManager wal;
     BPlusTree tree;
 
-    void recoverFromWAL();
+    void recoverFromWAL(const std::vector<WALEntry>& pending);
 
 public:
     PageManager(const std::string& dir = "data");
@@ -41,6 +42,7 @@ public:
 
     BufferPool& getBuffer() { return buffer; }
     BPlusTree& getTree()    { return tree; }
+    WALManager& getWAL()    { return wal; }
 
     void setQueryEngine(QueryEngine*) {}
 };

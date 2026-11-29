@@ -5,33 +5,41 @@
 PageManager::PageManager(const std::string& dir)
     : disk(dir), buffer(disk), wal(dir), tree(buffer, disk) {
     tree.initOrLoad();
+    wal.ensureMinLSN(tree.getCheckpointLSN() + 1);
 
-    if (wal.hasPendingEntries()) {
-        recoverFromWAL();
+    auto pending = wal.readPending();
+    if (!pending.empty()) {
+        recoverFromWAL(pending);
     }
 
     std::cout << "[PAGE MANAGER] B+ Tree ready (root=" << tree.getRootPageId()
               << ", height=" << tree.getTreeHeight()
-              << ", records=" << tree.getRecordCount() << ").\n";
+              << ", records=" << tree.getRecordCount()
+              << ", checkpointLSN=" << tree.getCheckpointLSN() << ").\n";
 }
 
-void PageManager::recoverFromWAL() {
-    auto entries = wal.readPending();
-    std::cout << "[WAL] Found " << entries.size()
+void PageManager::recoverFromWAL(const std::vector<WALEntry>& pending) {
+    std::cout << "[WAL] Found " << pending.size()
               << " unfinished operation(s) since last checkpoint. Redoing...\n";
 
-    for (const auto& entry : entries) {
+    const uint64_t ckptLSN = tree.getCheckpointLSN();
+    for (const auto& entry : pending) {
+        if (entry.lsn > 0 && entry.lsn <= ckptLSN) {
+            continue;
+        }
         if (entry.op == WALOp::INSERT) {
-            tree.insert(entry.key, entry.value);
-            std::cout << "[WAL REDO] INSERT key=\"" << entry.key << "\"\n";
+            tree.insert(entry.key, entry.value, entry.lsn);
+            std::cout << "[WAL REDO] INSERT LSN=" << entry.lsn
+                      << " key=\"" << entry.key << "\"\n";
         } else if (entry.op == WALOp::REMOVE) {
-            tree.remove(entry.key);
-            std::cout << "[WAL REDO] REMOVE key=\"" << entry.key << "\"\n";
+            tree.remove(entry.key, entry.lsn);
+            std::cout << "[WAL REDO] REMOVE LSN=" << entry.lsn
+                      << " key=\"" << entry.key << "\"\n";
         }
     }
 
     tree.flush();
-    wal.writeCheckpoint();
+    wal.clear();
     std::cout << "[WAL] Redo complete. State restored from crash.\n";
 }
 
@@ -47,8 +55,8 @@ void PageManager::insert(const std::string& key, const std::string& value) {
         return;
     }
 
-    wal.append(WALOp::INSERT, key, value);
-    tree.insert(key, value);
+    uint64_t lsn = wal.append(WALOp::INSERT, key, value);
+    tree.insert(key, value, lsn);
 }
 
 std::optional<std::string> PageManager::search(const std::string& key) {
@@ -56,8 +64,8 @@ std::optional<std::string> PageManager::search(const std::string& key) {
 }
 
 bool PageManager::remove(const std::string& key) {
-    wal.append(WALOp::REMOVE, key);
-    if (tree.remove(key)) {
+    uint64_t lsn = wal.append(WALOp::REMOVE, key);
+    if (tree.remove(key, lsn)) {
         return true;
     }
     std::cout << "[PAGE MANAGER] Key \"" << key << "\" not found.\n";
@@ -75,5 +83,5 @@ Page* PageManager::getPage(int pageId) {
 
 void PageManager::flushAll() {
     tree.flush();
-    wal.writeCheckpoint();
+    wal.clear();
 }

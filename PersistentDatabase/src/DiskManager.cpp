@@ -5,6 +5,14 @@
 #include <filesystem>
 #include <iostream>
 
+#ifdef _WIN32
+#include <io.h>
+#include <fcntl.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
 namespace fs = std::filesystem;
 
 DiskManager::DiskManager(const std::string& dir)
@@ -217,4 +225,23 @@ void DiskManager::deletePage(int pageId) {
     dbFile.flush();
 
     std::cout << "[DISK] Deleted page slot " << pageId << " in " << dbPath << "\n";
+}
+
+void DiskManager::sync() {
+    if (dbFile.is_open()) {
+        dbFile.flush();
+    }
+#ifdef _WIN32
+    int fd = _open(dbPath.c_str(), _O_RDWR | _O_BINARY);
+    if (fd >= 0) {
+        _commit(fd);
+        _close(fd);
+    }
+#else
+    int fd = ::open(dbPath.c_str(), O_RDWR);
+    if (fd >= 0) {
+        ::fsync(fd);
+        ::close(fd);
+    }
+#endif
 }
