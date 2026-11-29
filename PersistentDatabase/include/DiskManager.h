@@ -23,6 +23,7 @@ public:
     ~DiskManager();
 
     void writePage(const Page& page);
+    bool readPageInto(int pageId, Page& outPage);
     std::optional<Page> readPage(int pageId);
     std::vector<Page> readAllPages();
     void deletePage(int pageId);

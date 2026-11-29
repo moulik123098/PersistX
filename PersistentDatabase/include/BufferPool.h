@@ -1,9 +1,12 @@
 #ifndef BUFFERPOOL_H
 #define BUFFERPOOL_H
 
-#include <list>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "DiskManager.h"
 #include "Page.h"
@@ -12,17 +15,29 @@ static constexpr size_t BUFFER_POOL_CAPACITY = 10;
 
 class BufferPool {
 private:
-    std::unordered_map<int, Page> cache;
-    std::unordered_map<int, bool> dirty;
-    std::unordered_map<int, int> pinCounts;
-    std::list<int> lruList;
-    std::unordered_map<int, std::list<int>::iterator> lruMap;
+    struct Frame {
+        Page page;
+        int pageId = -1;
+        bool occupied = false;
+        bool dirty = false;
+        int pinCount = 0;
+        uint64_t accessCount = 0;
+        uint64_t lastAccess = 0;
+        uint64_t prevAccess = 0;
+    };
 
+    std::deque<Frame> frames;
+    std::vector<size_t> freeFrames;
+    std::unordered_map<int, size_t> pageTable;
+
+    uint64_t accessTick;
     size_t capacity;
     DiskManager& disk;
 
-    void touch(int pageId);
-    bool evict();
+    void touch(size_t frameIdx);
+    bool isBetterVictim(const Frame& cand, const Frame& best) const;
+    bool evict(size_t& freedFrameIdx);
+    size_t acquireFrame();
 
 public:
     class PageGuard {
@@ -89,13 +104,14 @@ public:
     void pinPage(int pageId);
     void unpinPage(int pageId, bool isDirty = false);
     void markDirty(int pageId);
-    bool inCache(int pageId);
+    bool inCache(int pageId) const;
     void flushAll();
 
-    size_t cacheSize() const { return cache.size(); }
+    size_t cacheSize() const { return pageTable.size(); }
     size_t cacheCapacity() const { return capacity; }
     int getPinCount(int pageId) const;
-    void displayStats();
+    uint64_t getAccessCount(int pageId) const;
+    void displayStats() const;
 };
 
 #endif

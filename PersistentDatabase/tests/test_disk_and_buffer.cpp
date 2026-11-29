@@ -90,7 +90,34 @@ int main() {
         }
         assert(pool.getPinCount(1) == 0);
 
-        // 4. deletePage zeroes slot
+        // 4. Scan resistance (LRU-2): hot multi-hit pages survive sequential one-hit scan
+        {
+            BufferPool scanPool(disk, 3);
+            for (int pid : {5, 6, 7, 8}) {
+                Page p(pid, PageType::BTREE_LEAF);
+                assert(p.insert("k", "v" + std::to_string(pid)));
+                disk.writePage(p);
+            }
+
+            // Make pages 1 and 4 hot (>= 2 accesses, unpinned)
+            scanPool.getPage(1);
+            scanPool.getPage(1);
+            scanPool.getPage(4);
+            scanPool.getPage(4);
+            assert(scanPool.getAccessCount(1) == 2);
+            assert(scanPool.getAccessCount(4) == 2);
+
+            // Sequential scan of one-hit pages 5, 6, 7, 8 must NOT evict hot pages 1 and 4
+            for (int pid : {5, 6, 7, 8}) {
+                scanPool.getPage(pid);
+            }
+            assert(scanPool.inCache(1));
+            assert(scanPool.inCache(4));
+            assert(scanPool.inCache(8));
+            assert(!scanPool.inCache(5));
+        }
+
+        // 5. deletePage zeroes slot
         disk.deletePage(3);
         assert(!disk.readPage(3).has_value());
     }

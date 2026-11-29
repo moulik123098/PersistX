@@ -169,29 +169,36 @@ void DiskManager::writePage(const Page& page) {
               << dbPath << "\n";
 }
 
-std::optional<Page> DiskManager::readPage(int pageId) {
-    if (pageId < 0 || !dbFile.is_open()) return std::nullopt;
+bool DiskManager::readPageInto(int pageId, Page& outPage) {
+    if (pageId < 0 || !dbFile.is_open()) return false;
 
     std::error_code ec;
     uintmax_t fileSize = fs::file_size(dbPath, ec);
     uintmax_t requiredSize = static_cast<uintmax_t>(pageId + 1) * PAGE_SIZE;
-    if (ec || fileSize < requiredSize) return std::nullopt;
+    if (ec || fileSize < requiredSize) return false;
 
-    Page page;
     dbFile.clear();
     dbFile.seekg(static_cast<std::streamoff>(pageId) * PAGE_SIZE, std::ios::beg);
-    dbFile.read(reinterpret_cast<char*>(page.mutableRawData()), PAGE_SIZE);
+    dbFile.read(reinterpret_cast<char*>(outPage.mutableRawData()), PAGE_SIZE);
     if (dbFile.gcount() != static_cast<std::streamsize>(PAGE_SIZE)) {
-        return std::nullopt;
+        return false;
     }
 
-    if (!page.isValid() || page.getPageId() != pageId) {
-        return std::nullopt;
+    if (!outPage.isValid() || outPage.getPageId() != pageId) {
+        return false;
     }
 
     std::cout << "[DISK] Read page " << pageId
-              << " (" << page.getRecordCount() << " records) from "
+              << " (" << outPage.getRecordCount() << " records) from "
               << dbPath << "\n";
+    return true;
+}
+
+std::optional<Page> DiskManager::readPage(int pageId) {
+    Page page;
+    if (!readPageInto(pageId, page)) {
+        return std::nullopt;
+    }
     return page;
 }
 
