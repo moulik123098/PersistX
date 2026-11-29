@@ -10,10 +10,7 @@ endif()
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
-include_directories(include)
-
-add_executable(db_engine
-    src/main.cpp
+add_library(persistx_core STATIC
     src/Page.cpp
     src/PageManager.cpp
     src/DiskManager.cpp
@@ -22,3 +19,21 @@ add_executable(db_engine
     src/QueryEngine.cpp
     src/WALManager.cpp
 )
+target_include_directories(persistx_core PUBLIC include)
+
+add_executable(db_engine src/main.cpp)
+target_link_libraries(db_engine PRIVATE persistx_core)
+
+include(CTest)
+if(BUILD_TESTING)
+    foreach(test_name IN ITEMS
+        test_disk_and_buffer
+        test_slotted_page
+        test_bplus_tree
+        test_wal_recovery
+    )
+        add_executable(${test_name} tests/${test_name}.cpp)
+        target_link_libraries(${test_name} PRIVATE persistx_core)
+        add_test(NAME ${test_name} COMMAND ${test_name})
+    endforeach()
+endif()
