@@ -2,8 +2,8 @@
 
 #include <iostream>
 
-PageManager::PageManager(const std::string& dir)
-    : disk(dir), buffer(disk), wal(dir), tree(buffer, disk) {
+PageManager::PageManager(const std::string& dir, WALSyncMode walMode)
+    : disk(dir), buffer(disk), wal(dir, 1, walMode), tree(buffer, disk) {
     tree.initOrLoad();
     wal.ensureMinLSN(tree.getCheckpointLSN() + 1);
 
@@ -43,7 +43,7 @@ void PageManager::recoverFromWAL(const std::vector<WALEntry>& pending) {
     std::cout << "[WAL] Redo complete. State restored from crash.\n";
 }
 
-void PageManager::insert(const std::string& key, const std::string& value) {
+void PageManager::insert(std::string_view key, std::string_view value) {
     if (key.size() > BPlusTree::MAX_KEY_SIZE) {
         std::cerr << "[PAGE MANAGER ERROR] Key \"" << key
                   << "\" exceeds max key size (" << BPlusTree::MAX_KEY_SIZE << " bytes).\n";
@@ -59,11 +59,11 @@ void PageManager::insert(const std::string& key, const std::string& value) {
     tree.insert(key, value, lsn);
 }
 
-std::optional<std::string> PageManager::search(const std::string& key) {
+std::optional<std::string> PageManager::search(std::string_view key) {
     return tree.get(key);
 }
 
-bool PageManager::remove(const std::string& key) {
+bool PageManager::remove(std::string_view key) {
     uint64_t lsn = wal.append(WALOp::REMOVE, key);
     if (tree.remove(key, lsn)) {
         return true;

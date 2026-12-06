@@ -4,9 +4,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include <string_view>
 #include <vector>
 
 enum class WALOp : uint8_t { INSERT = 0, REMOVE = 1, CHECKPOINT = 2 };
+enum class WALSyncMode { ALWAYS, ON_CHECKPOINT };
 
 struct WALEntry {
     WALOp op;
@@ -35,27 +37,34 @@ private:
     std::string walPath;
     std::FILE* walFile;
     uint64_t nextLSN;
+    WALSyncMode syncMode;
 
     void openForAppend();
     void syncFile();
     static uint32_t computeChecksum(uint8_t op,
                                     uint64_t lsn,
-                                    const std::string& key,
-                                    const std::string& value);
+                                    std::string_view key,
+                                    std::string_view value);
     std::vector<WALEntry> parseFile(bool onlyPending, uint64_t& maxLSNSeen) const;
 
 public:
-    WALManager(const std::string& dir = "data", uint64_t minLSN = 1);
+    WALManager(const std::string& dir = "data",
+               uint64_t minLSN = 1,
+               WALSyncMode mode = WALSyncMode::ALWAYS);
     ~WALManager();
 
-    uint64_t append(WALOp op, const std::string& key, const std::string& value = "");
+    uint64_t append(WALOp op, std::string_view key, std::string_view value = "");
     uint64_t writeCheckpoint();
 
     std::vector<WALEntry> readPending();
     std::vector<WALEntry> readAll();
 
+    void sync();
     void clear();
     bool hasPendingEntries();
+
+    void setSyncMode(WALSyncMode mode) { syncMode = mode; }
+    WALSyncMode getSyncMode() const { return syncMode; }
 
     void ensureMinLSN(uint64_t minLSN);
     uint64_t getNextLSN() const { return nextLSN; }

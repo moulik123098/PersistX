@@ -5,8 +5,10 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
+#include "BloomFilter.h"
 #include "BufferPool.h"
 #include "DiskManager.h"
 #include "Page.h"
@@ -35,6 +37,7 @@ private:
     int32_t rootPageId;
     int32_t nextPageId;
     int32_t freeListHeadPageId;
+    int32_t bloomPageId;
     uint64_t recordCount;
     uint64_t checkpointLSN;
     uint64_t lastAppliedLSN;
@@ -45,13 +48,16 @@ private:
     int allocateNodePage(PageType type);
     void freeNodePage(int pageId);
 
-    std::vector<PathStep> findLeafPath(const std::string& key);
+    void updateBloom(std::string_view key, bool isAdd, uint64_t lsn);
+    bool bloomMayContain(std::string_view key);
+
+    std::vector<PathStep> findLeafPath(std::string_view key);
     int findLeftmostLeaf();
 
     void splitAndInsertLeaf(std::vector<PathStep>& path,
                             int leafId,
-                            const std::string& key,
-                            const std::string& value,
+                            std::string_view key,
+                            std::string_view value,
                             bool& wasUpdate);
     void insertIntoParent(std::vector<PathStep>& path,
                           int leftChildId,
@@ -76,17 +82,21 @@ public:
     void initEmptyTree();
 
     // Returns true if a new key was inserted, false if an existing key was updated.
-    bool insert(const std::string& key, const std::string& value, uint64_t lsn = 0);
-    std::optional<std::string> get(const std::string& key);
-    bool remove(const std::string& key, uint64_t lsn = 0);
+    bool insert(std::string_view key, std::string_view value, uint64_t lsn = 0);
+    std::optional<std::string> get(std::string_view key);
+    bool remove(std::string_view key, uint64_t lsn = 0);
+
+    bool mayContainKey(std::string_view key);
+    void rebuildBloomFilter();
 
     std::vector<Record> listAll();
-    std::vector<Record> filterByPrefix(const std::string& prefix);
-    std::vector<Record> rangeQuery(const std::string& startKey, const std::string& endKey);
+    std::vector<Record> filterByPrefix(std::string_view prefix);
+    std::vector<Record> rangeQuery(std::string_view startKey, std::string_view endKey);
 
     int32_t getRootPageId() const { return rootPageId; }
     int32_t getNextPageId() const { return nextPageId; }
     int32_t getFreeListHeadPageId() const { return freeListHeadPageId; }
+    int32_t getBloomPageId() const { return bloomPageId; }
     size_t getRecordCount() const { return static_cast<size_t>(recordCount); }
     uint64_t getCheckpointLSN() const { return checkpointLSN; }
     uint64_t getLastAppliedLSN() const { return lastAppliedLSN; }

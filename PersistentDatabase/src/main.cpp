@@ -177,8 +177,14 @@ void dbgActionBanner(const std::string& title, const std::string& color = FG_BCY
 // ============================================================
 void dbgPause() {
     std::cout << "\n  " << DIM << "[ Press ENTER to return to menu ]" << RST;
-    std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n'); // [DEBUG] flush newline
     std::cin.get();                                                      // [DEBUG] wait for Enter
+}
+
+std::string readLineField(const std::string& prompt) {
+    std::cout << "  " << FG_BYELLOW << prompt << RST;
+    std::string line;
+    std::getline(std::cin, line);
+    return line;
 }
 
 // ============================================================
@@ -213,6 +219,7 @@ int main()
             std::cin.ignore(1000, '\n'); // original — untouched
             continue;                    // original — untouched
         }
+        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
 
         std::string key, value, prefix; // original — untouched
 
@@ -221,8 +228,8 @@ int main()
 
         case 1: // original — untouched
             dbgActionBanner("INSERT RECORD", FG_BGREEN); // [DEBUG] banner
-            std::cout << "  " << FG_BYELLOW << "Key   : " << RST; std::cin >> key;   // [DEBUG] styled prompt
-            std::cout << "  " << FG_BYELLOW << "Value : " << RST; std::cin >> value; // [DEBUG] styled prompt
+            key = readLineField("Key   : ");
+            value = readLineField("Value : ");
             pm.insert(key, value); // original — untouched
             dbgLog("INSERT", "key=\"" + key + "\" val=\"" + value + "\"", FG_BGREEN); // [DEBUG] log
             dbgPause(); // [DEBUG] wait
@@ -230,7 +237,7 @@ int main()
 
         case 2: // original — untouched
             dbgActionBanner("REMOVE RECORD", FG_BRED); // [DEBUG] banner
-            std::cout << "  " << FG_BYELLOW << "Key : " << RST; std::cin >> key; // [DEBUG] styled prompt
+            key = readLineField("Key : ");
             pm.remove(key); // original — untouched
             dbgLog("REMOVE", "key=\"" + key + "\"", FG_BRED); // [DEBUG] log
             dbgPause(); // [DEBUG] wait
@@ -238,7 +245,7 @@ int main()
 
         case 3: // original — untouched
             dbgActionBanner("GET BY KEY", FG_BCYAN); // [DEBUG] banner
-            std::cout << "  " << FG_BYELLOW << "Key : " << RST; std::cin >> key; // [DEBUG] styled prompt
+            key = readLineField("Key : ");
             {
                 auto result = qe.get(key); // original — untouched
                 if (result) {
@@ -262,7 +269,7 @@ int main()
         case 5: // original — untouched
             dbgActionBanner("FILTER BY PREFIX", FG_BCYAN); // [DEBUG] banner
             {
-                std::cout << "  " << FG_BYELLOW << "Prefix : " << RST; std::cin >> prefix;
+                prefix = readLineField("Prefix : ");
                 qe.displayPrefix(prefix); // original — untouched
                 dbgLog("QUERY", "filterByPrefix(\"" + prefix + "\")", FG_BCYAN); // [DEBUG] log
             }
@@ -272,9 +279,8 @@ int main()
         case 6: // original — untouched
             dbgActionBanner("RANGE QUERY", FG_BCYAN); // [DEBUG] banner
             {
-                std::string start, end; // original — untouched
-                std::cout << "  " << FG_BYELLOW << "Start key : " << RST; std::cin >> start;
-                std::cout << "  " << FG_BYELLOW << "End key   : " << RST; std::cin >> end;
+                std::string start = readLineField("Start key : ");
+                std::string end = readLineField("End key   : ");
                 qe.displayRange(start, end); // original — untouched
                 dbgLog("QUERY", "rangeQuery(\"" + start + "\"->\"" + end + "\")", FG_BCYAN); // [DEBUG] log
             }

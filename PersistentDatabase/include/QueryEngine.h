@@ -3,6 +3,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "BPlusTree.h"
@@ -17,14 +18,14 @@ public:
 
     void rebuild();
 
-    std::optional<std::string> get(const std::string& key);
+    std::optional<std::string> get(std::string_view key);
     std::vector<Record> listAll();
-    std::vector<Record> filterByPrefix(const std::string& prefix);
-    std::vector<Record> rangeQuery(const std::string& startKey, const std::string& endKey);
+    std::vector<Record> filterByPrefix(std::string_view prefix);
+    std::vector<Record> rangeQuery(std::string_view startKey, std::string_view endKey);
 
     void displayAll();
-    void displayPrefix(const std::string& prefix);
-    void displayRange(const std::string& startKey, const std::string& endKey);
+    void displayPrefix(std::string_view prefix);
+    void displayRange(std::string_view startKey, std::string_view endKey);
     void displayIndex();
 };
 

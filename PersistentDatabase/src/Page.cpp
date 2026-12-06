@@ -22,14 +22,43 @@ void Page::init(int id, PageType type) {
     h.nextPageId = -1;
     h.prevPageId = -1;
     h.lsn = 0;
+    h.checksum = 0;
+    h.reserved = 0;
 }
 
 bool Page::isValid() const {
     const auto& h = header();
-    return h.magic == PAGE_MAGIC &&
-           h.pageType != static_cast<uint16_t>(PageType::FREE) &&
-           h.freeSpaceEnd <= PAGE_SIZE &&
-           slotDirectoryEnd() <= h.freeSpaceEnd;
+    if (h.magic != PAGE_MAGIC ||
+        h.pageType == static_cast<uint16_t>(PageType::FREE) ||
+        h.freeSpaceEnd > PAGE_SIZE) {
+        return false;
+    }
+    if (h.pageType == static_cast<uint16_t>(PageType::METADATA) ||
+        h.pageType == static_cast<uint16_t>(PageType::BLOOM)) {
+        return true;
+    }
+    return slotDirectoryEnd() <= h.freeSpaceEnd;
+}
+
+uint32_t Page::computeChecksum() const {
+    uint32_t hash = 2166136261u;
+    const size_t csumOffset = offsetof(SlottedPageHeader, checksum);
+    const size_t csumEnd = csumOffset + sizeof(uint32_t);
+
+    for (size_t i = 0; i < PAGE_SIZE; ++i) {
+        uint8_t byte = (i >= csumOffset && i < csumEnd) ? 0u : data[i];
+        hash ^= byte;
+        hash *= 16777619u;
+    }
+    return hash;
+}
+
+void Page::updateChecksum() {
+    header().checksum = computeChecksum();
+}
+
+bool Page::verifyChecksum() const {
+    return header().checksum == computeChecksum();
 }
 
 SlottedPageHeader& Page::header() {
@@ -85,7 +114,7 @@ bool Page::isFull() const {
     return getFreeSpace() < minEntryBytes;
 }
 
-int Page::findSlotIndex(const std::string& key) const {
+int Page::findSlotIndex(std::string_view key) const {
     const uint16_t count = header().slotCount;
     for (uint16_t i = 0; i < count; ++i) {
         const SlotEntry* s = slotPtr(i);
@@ -140,7 +169,7 @@ void Page::compact() {
     data = temp;
 }
 
-bool Page::canInsert(const std::string& key, const std::string& value) const {
+bool Page::canInsert(std::string_view key, std::string_view value) const {
     if (key.size() > std::numeric_limits<uint16_t>::max() ||
         value.size() > std::numeric_limits<uint16_t>::max()) {
         return false;
@@ -165,8 +194,8 @@ bool Page::canInsert(const std::string& key, const std::string& value) const {
     return getFreeSpace() >= payloadNeeded + slotOverhead;
 }
 
-std::optional<int> Page::insertInternal(const std::string& key,
-                                        const std::string& value,
+std::optional<int> Page::insertInternal(std::string_view key,
+                                        std::string_view value,
                                         bool logOutput) {
     if (!canInsert(key, value)) {
         if (logOutput) {
@@ -255,26 +284,26 @@ std::optional<int> Page::insertInternal(const std::string& key,
     return targetSlot;
 }
 
-std::optional<int> Page::insertAndGetSlot(const std::string& key, const std::string& value) {
+std::optional<int> Page::insertAndGetSlot(std::string_view key, std::string_view value) {
     return insertInternal(key, value, true);
 }
 
-bool Page::insert(const std::string& key, const std::string& value) {
+bool Page::insert(std::string_view key, std::string_view value) {
     return insertInternal(key, value, true).has_value();
 }
 
-void Page::loadRecord(const std::string& key, const std::string& value) {
+void Page::loadRecord(std::string_view key, std::string_view value) {
     insertInternal(key, value, false);
 }
 
-std::optional<std::string> Page::search(const std::string& key) const {
+std::optional<std::string> Page::search(std::string_view key) const {
     int idx = findSlotIndex(key);
     if (idx < 0) return std::nullopt;
     const SlotEntry* s = slotPtr(static_cast<size_t>(idx));
     return std::string(reinterpret_cast<const char*>(data.data() + s->offset + s->keyLen), s->valLen);
 }
 
-bool Page::remove(const std::string& key) {
+bool Page::remove(std::string_view key) {
     int idx = findSlotIndex(key);
     if (idx < 0) {
         std::cout << "[PAGE REMOVE] Key \"" << key << "\" not found.\n";
@@ -325,13 +354,16 @@ std::vector<Record> Page::getSlots() const {
 void Page::initMetadata(int32_t nextPageId,
                         int32_t rootPageId,
                         int32_t freeListHeadPageId,
-                        uint64_t recordCount) {
+                        uint64_t recordCount,
+                        int32_t bloomPageId) {
     init(0, PageType::METADATA);
     DatabaseMetadata meta{
         CURRENT_FORMAT_VERSION,
         rootPageId,
         nextPageId,
         freeListHeadPageId,
+        bloomPageId,
+        0,
         recordCount,
         0
     };
@@ -354,6 +386,7 @@ void Page::display() const {
     if (h.pageType == static_cast<uint16_t>(PageType::BTREE_INTERNAL)) typeStr = "BTREE_INTERNAL";
     else if (h.pageType == static_cast<uint16_t>(PageType::BTREE_LEAF)) typeStr = "BTREE_LEAF";
     else if (h.pageType == static_cast<uint16_t>(PageType::METADATA)) typeStr = "METADATA";
+    else if (h.pageType == static_cast<uint16_t>(PageType::BLOOM)) typeStr = "BLOOM";
     else if (h.pageType == static_cast<uint16_t>(PageType::FREE)) typeStr = "FREE";
 
     std::cout << "  [Page " << h.pageId << " | " << typeStr << "] "

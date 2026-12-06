@@ -130,6 +130,17 @@ int main() {
             idx++;
         }
 
+        // 3. CountingBloomFilter checks & rebuild
+        assert(pm.getTree().getBloomPageId() >= 0);
+        assert(pm.getTree().mayContainKey("key_00010"));
+        assert(!pm.getTree().mayContainKey("definitely_missing_key_xyz"));
+        assert(pm.remove("key_00010"));
+        oracle.erase("key_00010");
+        assert(!pm.getTree().mayContainKey("key_00010"));
+        qe.rebuild();
+        assert(pm.getTree().mayContainKey("key_00011"));
+        assert(!qe.get("key_00010").has_value());
+
         pm.flushAll();
     }
 

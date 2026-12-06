@@ -14,8 +14,11 @@
 
 namespace fs = std::filesystem;
 
-WALManager::WALManager(const std::string& dir, uint64_t minLSN)
-    : walPath(dir + "/wal.log"), walFile(nullptr), nextLSN(minLSN > 0 ? minLSN : 1) {
+WALManager::WALManager(const std::string& dir, uint64_t minLSN, WALSyncMode mode)
+    : walPath(dir + "/wal.log"),
+      walFile(nullptr),
+      nextLSN(minLSN > 0 ? minLSN : 1),
+      syncMode(mode) {
     if (!fs::exists(dir)) {
         fs::create_directories(dir);
     }
@@ -83,8 +86,8 @@ void WALManager::syncFile() {
 
 uint32_t WALManager::computeChecksum(uint8_t op,
                                      uint64_t lsn,
-                                     const std::string& key,
-                                     const std::string& value) {
+                                     std::string_view key,
+                                     std::string_view value) {
     // 32-bit FNV-1a over record fields
     uint32_t hash = 2166136261u;
     auto feedBytes = [&](const void* ptr, size_t len) {
@@ -106,7 +109,7 @@ uint32_t WALManager::computeChecksum(uint8_t op,
     return hash;
 }
 
-uint64_t WALManager::append(WALOp op, const std::string& key, const std::string& value) {
+uint64_t WALManager::append(WALOp op, std::string_view key, std::string_view value) {
     if (!walFile) {
         openForAppend();
         if (!walFile) return 0;
@@ -128,7 +131,12 @@ uint64_t WALManager::append(WALOp op, const std::string& key, const std::string&
     std::fwrite(&hdr, sizeof(hdr), 1, walFile);
     if (kLen > 0) std::fwrite(key.data(), 1, kLen, walFile);
     if (vLen > 0) std::fwrite(value.data(), 1, vLen, walFile);
-    syncFile();
+
+    if (syncMode == WALSyncMode::ALWAYS || op == WALOp::CHECKPOINT) {
+        syncFile();
+    } else {
+        std::fflush(walFile);
+    }
 
     if (op == WALOp::CHECKPOINT) {
         std::cout << "[WAL] Checkpoint written (LSN=" << lsn
@@ -254,6 +262,10 @@ std::vector<WALEntry> WALManager::readAll() {
     auto entries = parseFile(false, maxSeen);
     if (maxSeen >= nextLSN) nextLSN = maxSeen + 1;
     return entries;
+}
+
+void WALManager::sync() {
+    syncFile();
 }
 
 void WALManager::clear() {

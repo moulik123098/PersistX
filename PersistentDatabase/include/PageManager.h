@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "BPlusTree.h"
@@ -24,11 +25,12 @@ private:
     void recoverFromWAL(const std::vector<WALEntry>& pending);
 
 public:
-    PageManager(const std::string& dir = "data");
+    PageManager(const std::string& dir = "data",
+                WALSyncMode walMode = WALSyncMode::ALWAYS);
 
-    void insert(const std::string& key, const std::string& value);
-    std::optional<std::string> search(const std::string& key);
-    bool remove(const std::string& key);
+    void insert(std::string_view key, std::string_view value);
+    std::optional<std::string> search(std::string_view key);
+    bool remove(std::string_view key);
 
     void display();
     Page* getPage(int pageId);
@@ -39,6 +41,9 @@ public:
 
     void flushAll();
     void displayBufferStats() { buffer.displayStats(); }
+
+    void setWALSyncMode(WALSyncMode mode) { wal.setSyncMode(mode); }
+    WALSyncMode getWALSyncMode() const { return wal.getSyncMode(); }
 
     BufferPool& getBuffer() { return buffer; }
     BPlusTree& getTree()    { return tree; }

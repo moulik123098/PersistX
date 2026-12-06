@@ -154,9 +154,12 @@ void DiskManager::writePage(const Page& page) {
         }
     }
 
+    Page outPage = page;
+    outPage.updateChecksum();
+
     dbFile.clear();
     dbFile.seekp(targetOffset, std::ios::beg);
-    dbFile.write(reinterpret_cast<const char*>(page.rawData()), PAGE_SIZE);
+    dbFile.write(reinterpret_cast<const char*>(outPage.rawData()), PAGE_SIZE);
     dbFile.flush();
 
     if (!dbFile) {
@@ -185,6 +188,12 @@ bool DiskManager::readPageInto(int pageId, Page& outPage) {
     }
 
     if (!outPage.isValid() || outPage.getPageId() != pageId) {
+        return false;
+    }
+
+    if (!outPage.verifyChecksum()) {
+        std::cerr << "[DISK ERROR] Checksum mismatch on page " << pageId
+                  << " in " << dbPath << "\n";
         return false;
     }
 

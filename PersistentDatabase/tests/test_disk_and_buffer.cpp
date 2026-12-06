@@ -122,12 +122,30 @@ int main() {
         assert(!disk.readPage(3).has_value());
     }
 
-    // 5. Reopen DiskManager and verify persistence across restart
+    // 5. Reopen DiskManager and verify persistence + page-level checksum validation
     {
         DiskManager disk(tmp.path);
         auto p4 = disk.readPage(4);
         assert(p4.has_value());
         assert(p4->search("k|pipe") == "v|pipe\nnewline");
+        assert(p4->verifyChecksum());
+    }
+
+    // 6. Flip a byte in Page 4 payload on disk -> readPage must reject corrupt checksum
+    {
+        std::fstream raw(tmp.path + "/persistx.db", std::ios::in | std::ios::out | std::ios::binary);
+        std::streamoff payloadByte = static_cast<std::streamoff>(4 * PAGE_SIZE + PAGE_SIZE - 10);
+        raw.seekg(payloadByte, std::ios::beg);
+        char b = 0;
+        raw.read(&b, 1);
+        b ^= 0x55;
+        raw.seekp(payloadByte, std::ios::beg);
+        raw.write(&b, 1);
+        raw.flush();
+    }
+    {
+        DiskManager disk(tmp.path);
+        assert(!disk.readPage(4).has_value());
     }
 
     std::cout << "[PASS] test_disk_and_buffer\n";

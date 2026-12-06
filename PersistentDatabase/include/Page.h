@@ -19,7 +19,8 @@ enum class PageType : uint16_t {
     DATA = 1,
     METADATA = 2,
     BTREE_INTERNAL = 3,
-    BTREE_LEAF = 4
+    BTREE_LEAF = 4,
+    BLOOM = 5
 };
 
 struct SlottedPageHeader {
@@ -32,6 +33,8 @@ struct SlottedPageHeader {
     int32_t nextPageId;
     int32_t prevPageId;
     uint64_t lsn;
+    uint32_t checksum;
+    uint32_t reserved;
 };
 
 struct SlotEntry {
@@ -46,11 +49,13 @@ struct DatabaseMetadata {
     int32_t rootPageId;
     int32_t nextPageId;
     int32_t freeListHeadPageId;
+    int32_t bloomPageId;
+    int32_t reservedMeta;
     uint64_t recordCount;
     uint64_t checkpointLSN;
 };
 
-static_assert(sizeof(SlottedPageHeader) == 32, "SlottedPageHeader must be 32 bytes");
+static_assert(sizeof(SlottedPageHeader) == 40, "SlottedPageHeader must be 40 bytes");
 static_assert(sizeof(SlotEntry) == 8, "SlotEntry must be 8 bytes");
 static_assert(sizeof(SlottedPageHeader) + sizeof(DatabaseMetadata) <= PAGE_SIZE,
               "DatabaseMetadata must fit in Page 0");
@@ -67,33 +72,37 @@ private:
 
     size_t slotDirectoryEnd() const;
     size_t activePayloadBytes() const;
-    int findSlotIndex(const std::string& key) const;
+    int findSlotIndex(std::string_view key) const;
     int findFreeSlotIndex() const;
     void trimTrailingTombstones();
     void compact();
-    std::optional<int> insertInternal(const std::string& key,
-                                      const std::string& value,
+    std::optional<int> insertInternal(std::string_view key,
+                                      std::string_view value,
                                       bool logOutput);
 
 public:
     static constexpr uint16_t SLOT_ACTIVE = 0;
     static constexpr uint16_t SLOT_TOMBSTONE = 1;
-    static constexpr uint32_t CURRENT_FORMAT_VERSION = 2;
+    static constexpr uint32_t CURRENT_FORMAT_VERSION = 3;
 
     Page(int id = -1, PageType type = PageType::DATA);
 
     void init(int id, PageType type = PageType::DATA);
     bool isValid() const;
 
-    std::optional<int> insertAndGetSlot(const std::string& key, const std::string& value);
-    bool insert(const std::string& key, const std::string& value);
-    void loadRecord(const std::string& key, const std::string& value);
-    std::optional<std::string> search(const std::string& key) const;
-    bool remove(const std::string& key);
+    uint32_t computeChecksum() const;
+    void updateChecksum();
+    bool verifyChecksum() const;
+
+    std::optional<int> insertAndGetSlot(std::string_view key, std::string_view value);
+    bool insert(std::string_view key, std::string_view value);
+    void loadRecord(std::string_view key, std::string_view value);
+    std::optional<std::string> search(std::string_view key) const;
+    bool remove(std::string_view key);
     void display() const;
 
     std::optional<Record> getRecordAt(int slotIndex) const;
-    bool canInsert(const std::string& key, const std::string& value) const;
+    bool canInsert(std::string_view key, std::string_view value) const;
 
     // Sorted B+ Tree node operations (BTREE_LEAF / BTREE_INTERNAL)
     std::string_view getKeyViewAt(int slotIndex) const;
@@ -114,7 +123,8 @@ public:
     void initMetadata(int32_t nextPageId = 1,
                       int32_t rootPageId = -1,
                       int32_t freeListHeadPageId = -1,
-                      uint64_t recordCount = 0);
+                      uint64_t recordCount = 0,
+                      int32_t bloomPageId = -1);
     DatabaseMetadata getMetadata() const;
     void setMetadata(const DatabaseMetadata& meta);
 

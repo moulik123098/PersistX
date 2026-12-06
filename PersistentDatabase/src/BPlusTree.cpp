@@ -11,6 +11,7 @@ BPlusTree::BPlusTree(BufferPool& buffer, DiskManager& disk)
       rootPageId(-1),
       nextPageId(1),
       freeListHeadPageId(-1),
+      bloomPageId(-1),
       recordCount(0),
       checkpointLSN(0),
       lastAppliedLSN(0),
@@ -25,18 +26,72 @@ void BPlusTree::stampLSN(Page& page) const {
 void BPlusTree::syncMetadata() {
     auto guard = buffer.fetchPinnedPage(0);
     if (guard->getPageType() != PageType::METADATA) {
-        guard->initMetadata(nextPageId, rootPageId, freeListHeadPageId, recordCount);
+        guard->initMetadata(nextPageId, rootPageId, freeListHeadPageId, recordCount, bloomPageId);
     }
     DatabaseMetadata meta = guard->getMetadata();
     meta.formatVersion = Page::CURRENT_FORMAT_VERSION;
     meta.rootPageId = rootPageId;
     meta.nextPageId = nextPageId;
     meta.freeListHeadPageId = freeListHeadPageId;
+    meta.bloomPageId = bloomPageId;
     meta.recordCount = recordCount;
     meta.checkpointLSN = checkpointLSN;
     guard->setMetadata(meta);
     stampLSN(guard.get());
     guard.markDirty();
+}
+
+void BPlusTree::updateBloom(std::string_view key, bool isAdd, uint64_t lsn) {
+    if (bloomPageId < 0) return;
+    auto bloomGuard = buffer.fetchPinnedPage(bloomPageId);
+    if (lsn > 0 && lsn <= bloomGuard->getLSN()) {
+        return;
+    }
+    if (isAdd) {
+        CountingBloomFilter::add(key, bloomGuard->mutableRawData());
+    } else {
+        CountingBloomFilter::remove(key, bloomGuard->mutableRawData());
+    }
+    if (lsn > bloomGuard->getLSN()) {
+        bloomGuard->setLSN(lsn);
+    }
+    bloomGuard.markDirty();
+}
+
+bool BPlusTree::bloomMayContain(std::string_view key) {
+    if (bloomPageId < 0) return true;
+    auto bloomGuard = buffer.fetchPinnedPage(bloomPageId);
+    return CountingBloomFilter::mayContain(key, bloomGuard->rawData());
+}
+
+bool BPlusTree::mayContainKey(std::string_view key) {
+    return bloomMayContain(key);
+}
+
+void BPlusTree::rebuildBloomFilter() {
+    if (bloomPageId < 0) {
+        bloomPageId = allocateNodePage(PageType::BLOOM);
+    } else {
+        auto bloomGuard = buffer.fetchPinnedPage(bloomPageId);
+        bloomGuard->init(bloomPageId, PageType::BLOOM);
+        bloomGuard.markDirty();
+    }
+    int leafId = findLeftmostLeaf();
+    while (leafId != -1) {
+        int nextId = -1;
+        {
+            auto guard = buffer.fetchPinnedPage(leafId);
+            auto bloomGuard = buffer.fetchPinnedPage(bloomPageId);
+            const int cnt = static_cast<int>(guard->getSlotCount());
+            for (int i = 0; i < cnt; ++i) {
+                CountingBloomFilter::add(guard->getKeyViewAt(i), bloomGuard->mutableRawData());
+            }
+            bloomGuard.markDirty();
+            nextId = guard->getNextPageId();
+        }
+        leafId = nextId;
+    }
+    syncMetadata();
 }
 
 DatabaseMetadata BPlusTree::getMetadata() {
@@ -82,12 +137,14 @@ void BPlusTree::initEmptyTree() {
     rootPageId = -1;
     nextPageId = 1;
     freeListHeadPageId = -1;
+    bloomPageId = -1;
     recordCount = 0;
     checkpointLSN = 0;
     lastAppliedLSN = 0;
 
     int rootId = allocateNodePage(PageType::BTREE_LEAF);
     rootPageId = rootId;
+    bloomPageId = allocateNodePage(PageType::BLOOM);
     syncMetadata();
     buffer.flushAll();
     disk.sync();
@@ -100,16 +157,18 @@ void BPlusTree::initOrLoad(bool skipLegacyImport) {
         rootPageId = meta.rootPageId;
         nextPageId = meta.nextPageId >= 1 ? meta.nextPageId : 1;
         freeListHeadPageId = meta.freeListHeadPageId;
+        bloomPageId = meta.bloomPageId;
         recordCount = meta.recordCount;
         checkpointLSN = meta.checkpointLSN;
         lastAppliedLSN = meta.checkpointLSN;
     } else {
         Page freshMeta;
-        freshMeta.initMetadata(1, -1, -1, 0);
+        freshMeta.initMetadata(1, -1, -1, 0, -1);
         disk.writePage(freshMeta);
         rootPageId = -1;
         nextPageId = 1;
         freeListHeadPageId = -1;
+        bloomPageId = -1;
         recordCount = 0;
         checkpointLSN = 0;
         lastAppliedLSN = 0;
@@ -128,6 +187,7 @@ void BPlusTree::initOrLoad(bool skipLegacyImport) {
 
     int newRootId = allocateNodePage(PageType::BTREE_LEAF);
     rootPageId = newRootId;
+    bloomPageId = allocateNodePage(PageType::BLOOM);
     recordCount = 0;
     syncMetadata();
 
@@ -147,7 +207,7 @@ void BPlusTree::initOrLoad(bool skipLegacyImport) {
     buffer.flushAll();
 }
 
-std::vector<BPlusTree::PathStep> BPlusTree::findLeafPath(const std::string& key) {
+std::vector<BPlusTree::PathStep> BPlusTree::findLeafPath(std::string_view key) {
     std::vector<PathStep> path;
     int cur = rootPageId;
     while (cur >= 0) {
@@ -180,8 +240,9 @@ int BPlusTree::findLeftmostLeaf() {
     return -1;
 }
 
-std::optional<std::string> BPlusTree::get(const std::string& key) {
+std::optional<std::string> BPlusTree::get(std::string_view key) {
     if (rootPageId < 0) return std::nullopt;
+    if (!bloomMayContain(key)) return std::nullopt;
     auto path = findLeafPath(key);
     if (path.empty()) return std::nullopt;
 
@@ -233,7 +294,7 @@ void BPlusTree::rewriteInternal(Page& page,
     stampLSN(page);
 }
 
-bool BPlusTree::insert(const std::string& key, const std::string& value, uint64_t lsn) {
+bool BPlusTree::insert(std::string_view key, std::string_view value, uint64_t lsn) {
     if (key.size() > MAX_KEY_SIZE) {
         std::cerr << "[B+ TREE ERROR] Key \"" << key
                   << "\" exceeds max key size (" << MAX_KEY_SIZE << " bytes).\n";
@@ -266,6 +327,7 @@ bool BPlusTree::insert(const std::string& key, const std::string& value, uint64_
             guard.markDirty();
             if (!wasUpdate) {
                 recordCount++;
+                updateBloom(key, true, lsn);
                 syncMetadata();
                 activeOpLSN = 0;
                 std::cout << "[B+ TREE INSERT] Key \"" << key << "\" -> leaf page " << leafId << "\n";
@@ -281,6 +343,7 @@ bool BPlusTree::insert(const std::string& key, const std::string& value, uint64_
     splitAndInsertLeaf(path, leafId, key, value, wasUpdate);
     if (!wasUpdate) {
         recordCount++;
+        updateBloom(key, true, lsn);
         syncMetadata();
         activeOpLSN = 0;
         std::cout << "[B+ TREE INSERT] Key \"" << key << "\" (after leaf split)\n";
@@ -294,8 +357,8 @@ bool BPlusTree::insert(const std::string& key, const std::string& value, uint64_
 
 void BPlusTree::splitAndInsertLeaf(std::vector<PathStep>& path,
                                    int leafId,
-                                   const std::string& key,
-                                   const std::string& value,
+                                   std::string_view key,
+                                   std::string_view value,
                                    bool& wasUpdate) {
     std::vector<Record> entries;
     int32_t oldNext = -1;
@@ -309,12 +372,12 @@ void BPlusTree::splitAndInsertLeaf(std::vector<PathStep>& path,
     }
 
     auto it = std::lower_bound(entries.begin(), entries.end(), key,
-                               [](const Record& r, const std::string& k) { return r.key < k; });
+                               [](const Record& r, std::string_view k) { return r.key < k; });
     if (it != entries.end() && it->key == key) {
-        it->value = value;
+        it->value.assign(value.data(), value.size());
         wasUpdate = true;
     } else {
-        entries.insert(it, Record{key, value});
+        entries.insert(it, Record{std::string(key), std::string(value)});
         wasUpdate = false;
     }
 
@@ -460,8 +523,12 @@ void BPlusTree::insertIntoParent(std::vector<PathStep>& path,
               << " (sep=\"" << curKey << "\")\n";
 }
 
-bool BPlusTree::remove(const std::string& key, uint64_t lsn) {
+bool BPlusTree::remove(std::string_view key, uint64_t lsn) {
     if (rootPageId < 0) return false;
+    if (!bloomMayContain(key)) {
+        std::cout << "[B+ TREE REMOVE] Key \"" << key << "\" not found.\n";
+        return false;
+    }
 
     activeOpLSN = lsn;
     if (lsn > lastAppliedLSN) {
@@ -486,6 +553,7 @@ bool BPlusTree::remove(const std::string& key, uint64_t lsn) {
     }
 
     if (recordCount > 0) recordCount--;
+    updateBloom(key, false, lsn);
     syncMetadata();
     std::cout << "[B+ TREE REMOVE] Key \"" << key << "\" removed from leaf " << leafId << "\n";
 
@@ -887,7 +955,7 @@ std::vector<Record> BPlusTree::listAll() {
     return results;
 }
 
-std::vector<Record> BPlusTree::filterByPrefix(const std::string& prefix) {
+std::vector<Record> BPlusTree::filterByPrefix(std::string_view prefix) {
     std::vector<Record> results;
     if (rootPageId < 0) return results;
 
@@ -921,7 +989,7 @@ std::vector<Record> BPlusTree::filterByPrefix(const std::string& prefix) {
     return results;
 }
 
-std::vector<Record> BPlusTree::rangeQuery(const std::string& startKey, const std::string& endKey) {
+std::vector<Record> BPlusTree::rangeQuery(std::string_view startKey, std::string_view endKey) {
     std::vector<Record> results;
     if (rootPageId < 0 || startKey > endKey) return results;
 

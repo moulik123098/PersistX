@@ -1,10 +1,15 @@
-
-<div style="background:#0f1318;min-height:100vh;font-family:'IBM Plex Mono',monospace;color:#c8d8e8;padding-bottom:3rem;">
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>PersistX v2.0 — B+ Tree Storage Engine</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
+body{background:#0f1318;min-height:100vh;font-family:'IBM Plex Mono',ui-monospace,monospace;color:#c8d8e8;padding-bottom:3rem}
 .nav{background:#0a0d12;border-bottom:1px solid #1e2a38;padding:0 1.5rem;display:flex;align-items:center;justify-content:space-between;height:52px}
 .logo{display:flex;align-items:center;gap:10px}
-.logo-icon{width:32px;height:32px;background:#00d4ff15;border:1px solid #00d4ff33;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:14px;color:#00d4ff}
+.logo-icon{width:32px;height:32px;background:#00d4ff15;border:1px solid #00d4ff33;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:13px;color:#00d4ff;font-weight:700}
 .logo-text{font-size:13px;font-weight:600;color:#eaf4ff;letter-spacing:.05em}
 .logo-sub{font-size:10px;color:#5a7a96;letter-spacing:.08em}
 .nav-right{display:flex;align-items:center;gap:12px}
@@ -16,96 +21,84 @@
 .status-txt{color:#00ffaa;letter-spacing:.1em;font-size:10px}
 .status-txt.crashed{color:#e05a5a}
 .clock{color:#5a7a96;font-size:11px}
-.crash-btn{background:#e05a5a11;border:1px solid #e05a5a44;border-radius:6px;padding:.35rem .9rem;font-family:inherit;font-size:11px;color:#e05a5a;cursor:pointer;display:flex;align-items:center;gap:6px;letter-spacing:.06em;transition:background .2s}
+.crash-btn{background:#e05a5a11;border:1px solid #e05a5a44;border-radius:6px;padding:.35rem .9rem;font-family:inherit;font-size:11px;color:#e05a5a;cursor:pointer;display:flex;align-items:center;gap:6px;letter-spacing:.06em}
 .crash-btn:hover{background:#e05a5a22}
-.restart-btn{background:#00ffaa11;border:1px solid #00ffaa44;border-radius:6px;padding:.35rem .9rem;font-family:inherit;font-size:11px;color:#00ffaa;cursor:pointer;display:flex;align-items:center;gap:6px;letter-spacing:.06em;transition:background .2s}
+.restart-btn{background:#00ffaa11;border:1px solid #00ffaa44;border-radius:6px;padding:.35rem .9rem;font-family:inherit;font-size:11px;color:#00ffaa;cursor:pointer;display:flex;align-items:center;gap:6px;letter-spacing:.06em}
 .restart-btn:hover{background:#00ffaa22}
-.wrap{max-width:960px;margin:0 auto;padding:1.5rem}
+.wrap{max-width:1020px;margin:0 auto;padding:1.5rem}
 .stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:1.2rem}
 .stat{background:#111720;border:1px solid #1e2a38;border-radius:8px;padding:1rem 1.2rem}
-.stat-lbl{font-size:11px;color:#5a7a96;margin-bottom:.4rem;display:flex;align-items:center;gap:5px}
-.stat-lbl i{font-size:13px}
+.stat-lbl{font-size:11px;color:#5a7a96;margin-bottom:.4rem}
 .stat-val{font-size:22px;font-weight:600;color:#eaf4ff;line-height:1.1;margin-bottom:.15rem}
 .stat-val span{color:#00d4ff}
 .stat-sub{font-size:10px;color:#5a7a96;letter-spacing:.05em}
 .panel{background:#111720;border:1px solid #1e2a38;border-radius:10px;padding:1.2rem 1.4rem;margin-bottom:1.2rem}
-.ptitle{font-size:12px;color:#eaf4ff;letter-spacing:.08em;margin-bottom:1rem;display:flex;align-items:center;gap:8px}
-.ptitle i{font-size:15px;color:#00d4ff}
-.insert-row{display:flex;gap:10px;align-items:flex-end;margin-bottom:.8rem}
-.fwrap{display:flex;flex-direction:column;gap:5px;flex:1}
-.flbl{font-size:10px;color:#5a7a96;letter-spacing:.1em}
-.inp{background:#0a0d12;border:1px solid #1e2a38;border-radius:6px;padding:.45rem .8rem;font-family:inherit;font-size:12px;color:#c8d8e8;width:100%;outline:none;transition:border-color .2s}
+.ptitle{font-size:12px;color:#eaf4ff;letter-spacing:.08em;margin-bottom:1rem;display:flex;align-items:center;justify-content:space-between}
+.ptag{font-size:10px;color:#5a7a96;font-weight:400}
+.insert-row,.srow{display:flex;gap:10px;align-items:flex-end;margin-bottom:.8rem;flex-wrap:wrap}
+.fwrap{display:flex;flex-direction:column;gap:5px;flex:1;min-width:130px}
+.flbl{font-size:10px;color:#5a7a96;letter-spacing:.08em}
+.inp{background:#0a0d12;border:1px solid #1e2a38;border-radius:6px;padding:.45rem .8rem;font-family:inherit;font-size:12px;color:#c8d8e8;width:100%;outline:none}
 .inp:focus{border-color:#00d4ff44}
-.inp::placeholder{color:#2a3a4a}
-.inp:disabled{opacity:.4;cursor:not-allowed}
-.ibtn{background:#00d4ff11;border:1px solid #00d4ff44;border-radius:6px;padding:.45rem 1rem;font-family:inherit;font-size:11px;color:#00d4ff;cursor:pointer;display:flex;align-items:center;gap:5px;white-space:nowrap;transition:background .2s;letter-spacing:.04em}
+.ibtn{background:#00d4ff11;border:1px solid #00d4ff44;border-radius:6px;padding:.45rem 1rem;font-family:inherit;font-size:11px;color:#00d4ff;cursor:pointer;white-space:nowrap}
 .ibtn:hover{background:#00d4ff22}
-.ibtn:disabled{opacity:.3;cursor:not-allowed}
-.ibtn i{font-size:14px}
-.sdiv{font-size:9px;color:#2a3a4a;letter-spacing:.15em;margin:.4rem 0 .6rem}
+.sdiv{font-size:9px;color:#41566c;letter-spacing:.15em;margin:.4rem 0 .6rem}
 .recs{display:flex;flex-wrap:wrap;gap:7px}
-.rpill{background:#0a0d12;border:1px solid #1e2a38;border-radius:6px;padding:.25rem .65rem;font-size:11px;color:#c8d8e8;display:flex;align-items:center;gap:7px;cursor:pointer;transition:border-color .2s}
+.rpill{background:#0a0d12;border:1px solid #1e2a38;border-radius:6px;padding:.25rem .65rem;font-size:11px;color:#c8d8e8;display:flex;align-items:center;gap:7px;cursor:pointer}
 .rpill:hover{border-color:#e05a5a44}
-.rkey{color:#00d4ff}.rval{color:#5a7a96}.rdel{color:#2a3a4a;font-size:10px;transition:color .2s}
+.rkey{color:#00d4ff}.rval{color:#5a7a96}.rdel{color:#41566c;font-size:10px}
 .rpill:hover .rdel{color:#e05a5a}
-.mid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:1.2rem}
+.mid,.bot{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:1.2rem}
 .bbar-lbl{display:flex;justify-content:space-between;font-size:10px;color:#5a7a96;margin-bottom:.4rem}
 .bbar{height:4px;background:#1e2a38;border-radius:2px;overflow:hidden;margin-bottom:.8rem}
-.bfill{height:100%;background:#00d4ff;border-radius:2px;transition:width .5s}
+.bfill{height:100%;background:#00d4ff;border-radius:2px;transition:width .35s}
 .slots{display:flex;flex-wrap:wrap;gap:6px}
-.slot{width:42px;height:42px;border-radius:6px;border:1px solid #1e2a38;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10px;position:relative}
+.slot{min-width:56px;height:48px;padding:0 6px;border-radius:6px;border:1px solid #1e2a38;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10px;position:relative}
 .slot.occ{background:#00d4ff08;border-color:#00d4ff25}
 .slot.dirty{border-color:#f59e0b44;background:#f59e0b08}
-.sdot{width:5px;height:5px;border-radius:50%;background:#f59e0b;position:absolute;top:3px;right:3px}
+.sdot{width:5px;height:5px;border-radius:50%;background:#f59e0b;position:absolute;top:4px;right:4px}
 .sid{font-size:10px;color:#00d4ff;font-weight:600}.sts{font-size:9px;color:#5a7a96}
 .pgrow{display:flex;align-items:center;gap:8px;margin:.45rem 0;font-size:11px}
-.pgid{color:#00d4ff;min-width:58px}.pgcnt{color:#5a7a96;min-width:48px}
-.pgprog{flex:1;height:3px;background:#1e2a38;border-radius:2px;overflow:hidden}
-.pgfill{height:100%;background:#7c6af7;border-radius:2px;transition:width .5s}
-.dbadge{font-size:9px;padding:.12rem .35rem;border-radius:3px;background:#f59e0b11;border:1px solid #f59e0b33;color:#f59e0b;letter-spacing:.05em}
-.cbadge{font-size:9px;padding:.12rem .35rem;border-radius:3px;background:#00ffaa11;border:1px solid #00ffaa33;color:#00ffaa;letter-spacing:.05em}
-.bot{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:1.2rem}
+.pgid{color:#00d4ff;min-width:74px}.pgcnt{color:#5a7a96;min-width:86px;font-size:10px}
+.pgprog{flex:1;height:4px;background:#1e2a38;border-radius:2px;overflow:hidden}
+.pgfill{height:100%;background:#7c6af7;border-radius:2px;transition:width .35s}
+.badge{font-size:9px;padding:.12rem .35rem;border-radius:3px;letter-spacing:.05em}
+.dbadge{background:#f59e0b11;border:1px solid #f59e0b33;color:#f59e0b}
+.cbadge{background:#00ffaa11;border:1px solid #00ffaa33;color:#00ffaa}
+.tbadge{background:#7c6af715;border:1px solid #7c6af733;color:#a799ff}
 .wrow{display:flex;align-items:center;gap:7px;padding:.35rem 0;border-bottom:1px solid #1e2a3820;font-size:11px}
 .wrow:last-child{border-bottom:none}
-.wop{font-size:9px;padding:.12rem .35rem;border-radius:3px;letter-spacing:.05em}
+.wop{font-size:9px;padding:.12rem .35rem;border-radius:3px}
 .wins{background:#00d4ff11;border:1px solid #00d4ff33;color:#00d4ff}
 .wrem{background:#e05a5a11;border:1px solid #e05a5a33;color:#e05a5a}
-.wkey{color:#c8d8e8;flex:1}.warr{color:#5a7a96;font-size:10px}.wval{color:#5a7a96}.wtm{color:#2a3a4a;font-size:10px;margin-left:auto}
-.itbl{width:100%;font-size:11px;border-collapse:collapse}
-.itbl th{font-size:9px;color:#5a7a96;letter-spacing:.12em;text-transform:uppercase;padding:.3rem .35rem;text-align:left;border-bottom:1px solid #1e2a38}
-.itbl td{padding:.32rem .35rem;border-bottom:1px solid #1e2a3820;font-size:11px}
-.itbl td:first-child{color:#00d4ff}.itbl td:nth-child(2){color:#7c6af7}.itbl td:nth-child(3){color:#00ffaa}
+.wkey{color:#c8d8e8;flex:1}.wval{color:#5a7a96}.wtm{color:#5a7a96;font-size:10px;margin-left:auto}
+.tree-box{background:#0a0d12;border:1px solid #1e2a38;border-radius:6px;padding:.8rem;font-size:11px;line-height:1.7;max-height:240px;overflow:auto}
 .dfile{display:flex;align-items:center;gap:9px;padding:.45rem 0;border-bottom:1px solid #1e2a3820;font-size:11px}
 .dfile:last-child{border-bottom:none}
-.dfile i{font-size:13px;color:#5a7a96}.dfname{color:#c8d8e8;flex:1}.dfmeta{color:#5a7a96;font-size:10px}.dfsz{color:#7c6af7;font-size:10px;min-width:38px;text-align:right}
+.dfname{color:#c8d8e8;flex:1}.dfmeta{color:#5a7a96;font-size:10px}.dfsz{color:#7c6af7;font-size:10px}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:1rem}
-.abtn{background:#0a0d12;border:1px solid #1e2a38;border-radius:6px;padding:.4rem .9rem;font-family:inherit;font-size:11px;color:#c8d8e8;cursor:pointer;display:flex;align-items:center;gap:5px;transition:all .2s;letter-spacing:.04em}
+.abtn{background:#0a0d12;border:1px solid #1e2a38;border-radius:6px;padding:.4rem .9rem;font-family:inherit;font-size:11px;color:#c8d8e8;cursor:pointer}
 .abtn:hover{border-color:#00d4ff44;color:#00d4ff}
 .abtn.red:hover{border-color:#e05a5a44;color:#e05a5a}
-.abtn i{font-size:13px}
 .crash-overlay{background:#0a0d1299;border:1px solid #e05a5a44;border-radius:10px;padding:2rem;text-align:center;margin-bottom:1.2rem}
-.crash-title{font-size:16px;color:#e05a5a;font-weight:600;margin-bottom:.5rem;letter-spacing:.05em}
+.crash-title{font-size:16px;color:#e05a5a;font-weight:600;margin-bottom:.5rem}
 .crash-sub{font-size:11px;color:#5a7a96;margin-bottom:1.2rem;line-height:1.7}
-.crash-detail{font-size:10px;color:#2a3a4a;font-family:inherit;margin-bottom:1rem;line-height:1.8;text-align:left;background:#0a0d12;border:1px solid #1e2a38;border-radius:6px;padding:.8rem 1rem}
-.recovery-log{background:#0a0d12;border:1px solid #00ffaa22;border-radius:6px;padding:.8rem 1rem;margin-bottom:1rem;text-align:left;display:none}
-.rlog-line{font-size:10px;line-height:1.9}
+.crash-detail,.recovery-log{font-size:10px;font-family:inherit;margin-bottom:1rem;line-height:1.8;text-align:left;background:#0a0d12;border:1px solid #1e2a38;border-radius:6px;padding:.8rem 1rem;white-space:pre-wrap}
+.recovery-log{border-color:#00ffaa22;display:none}
 .rlog-line.ok{color:#00ffaa}.rlog-line.dim{color:#5a7a96}.rlog-line.hi{color:#00d4ff}
-.srow{display:flex;gap:8px;margin-bottom:.8rem}
-.sres{font-size:11px;padding:.35rem .7rem;background:#0a0d12;border:1px solid #1e2a38;border-radius:6px;min-height:30px;display:flex;align-items:center;color:#5a7a96;display:none}
+.sres{font-size:11px;padding:.45rem .75rem;background:#0a0d12;border:1px solid #1e2a38;border-radius:6px;display:none;margin-bottom:.6rem}
 .found{color:#00ffaa}.notfound{color:#e05a5a}
-.pchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:.3rem}
-.pchip{font-size:10px;padding:.18rem .45rem;background:#7c6af711;border:1px solid #7c6af733;border-radius:4px;color:#7c6af7}
-.wchk{background:#00ffaa0d;border-top:1px dashed #00ffaa22;border-bottom:1px dashed #00ffaa22;margin:.25rem 0;padding:.28rem .35rem;font-size:10px;color:#00ffaa88;letter-spacing:.1em;display:flex;align-items:center;gap:6px}
-.wchk i{font-size:11px}
-.wop.wchkbadge{background:#00ffaa11;border:1px solid #00ffaa33;color:#00ffaa}
+.pchips{display:flex;flex-wrap:wrap;gap:6px}
+.pchip{font-size:10px;padding:.18rem .45rem;background:#7c6af711;border:1px solid #7c6af733;border-radius:4px;color:#a799ff}
 </style>
-
+</head>
+<body>
 <div class="nav">
   <div class="logo">
-    <div class="logo-icon"><i class="ti ti-database" aria-hidden="true"></i></div>
+    <div class="logo-icon">PX</div>
     <div>
-      <div class="logo-text">PageDB</div>
-      <div class="logo-sub">storage engine · v1.0</div>
+      <div class="logo-text">PersistX</div>
+      <div class="logo-sub">b+ tree · 4kb slotted pages · lru-2 · binary wal</div>
     </div>
   </div>
   <div class="nav-right">
@@ -114,65 +107,66 @@
       <span class="status-txt" id="stxt">running</span>
     </div>
     <span class="clock" id="clock"></span>
-    <button class="crash-btn" id="crash-btn" onclick="doCrash()"><i class="ti ti-bolt" aria-hidden="true"></i> crash</button>
-    <button class="restart-btn" id="restart-btn" onclick="doRestart()" style="display:none"><i class="ti ti-player-play" aria-hidden="true"></i> restart</button>
+    <button class="crash-btn" id="crash-btn" onclick="doCrash()">crash</button>
+    <button class="restart-btn" id="restart-btn" onclick="doRestart()" style="display:none">restart</button>
   </div>
 </div>
 
 <div class="wrap">
-
   <div id="crash-screen" style="display:none">
     <div class="crash-overlay">
-      <div class="crash-title"><i class="ti ti-bolt" aria-hidden="true"></i> &nbsp;PROCESS CRASHED</div>
-      <div class="crash-sub">The database process was killed. Memory was wiped.<br>WAL log survived on disk — recovery pending on restart.</div>
+      <div class="crash-title">PROCESS CRASHED</div>
+      <div class="crash-sub">Volatile Buffer Pool wiped. persistx.db &amp; binary WAL1 survived on disk.</div>
       <div class="crash-detail" id="crash-detail"></div>
       <div class="recovery-log" id="recovery-log"></div>
-      <button class="restart-btn" onclick="doRestart()" style="margin:0 auto;display:inline-flex"><i class="ti ti-player-play" aria-hidden="true"></i> restart process</button>
+      <button class="restart-btn" onclick="doRestart()" style="margin:0 auto;display:inline-flex">restart process</button>
     </div>
   </div>
 
   <div id="main-ui">
     <div class="stats-row">
       <div class="stat">
-        <div class="stat-lbl"><i class="ti ti-file" aria-hidden="true"></i> pages</div>
-        <div class="stat-val" id="s-pages">1</div>
-        <div class="stat-sub">allocated on disk</div>
+        <div class="stat-lbl">tree height / nodes</div>
+        <div class="stat-val" id="s-tree">1 / 1</div>
+        <div class="stat-sub" id="s-root">root = page 1</div>
       </div>
       <div class="stat">
-        <div class="stat-lbl"><i class="ti ti-list" aria-hidden="true"></i> records</div>
+        <div class="stat-lbl">records</div>
         <div class="stat-val" id="s-recs">0</div>
-        <div class="stat-sub">across all pages</div>
+        <div class="stat-sub">o(1) page 0 metadata</div>
       </div>
       <div class="stat">
-        <div class="stat-lbl"><i class="ti ti-cpu" aria-hidden="true"></i> buffer</div>
-        <div class="stat-val"><span id="s-buf">1</span>/10</div>
-        <div class="stat-sub">pages cached</div>
+        <div class="stat-lbl">buffer (lru-2)</div>
+        <div class="stat-val"><span id="s-buf">0</span>/10</div>
+        <div class="stat-sub">scan-resistant frames</div>
       </div>
       <div class="stat">
-        <div class="stat-lbl"><i class="ti ti-history" aria-hidden="true"></i> wal entries</div>
+        <div class="stat-lbl">wal1 pending</div>
         <div class="stat-val" id="s-wal">0</div>
-        <div class="stat-sub">pending flush</div>
+        <div class="stat-sub" id="s-lsn">checkpointLSN = 0</div>
       </div>
     </div>
 
     <div class="panel">
-      <div class="ptitle"><i class="ti ti-plus" aria-hidden="true"></i> insert record</div>
+      <div class="ptitle"><span>insert / update record</span><span class="ptag">clustered b+ tree + counting bloom filter</span></div>
       <div class="insert-row">
         <div class="fwrap"><div class="flbl">key</div><input class="inp" id="ikey" placeholder="e.g. user:001"/></div>
-        <div class="fwrap"><div class="flbl">value</div><input class="inp" id="ival" placeholder="e.g. Alice"/></div>
-        <button class="ibtn" id="ibtn" onclick="doInsert()"><i class="ti ti-plus" aria-hidden="true"></i> insert</button>
+        <div class="fwrap"><div class="flbl">value</div><input class="inp" id="ival" placeholder="e.g. Alice Smith"/></div>
+        <button class="ibtn" onclick="doInsert()">insert</button>
       </div>
-      <div class="sdiv">stored records</div>
-      <div class="recs" id="recs"><span style="font-size:11px;color:#2a3a4a">no records yet</span></div>
+      <div class="sdiv">sorted records (click to delete)</div>
+      <div class="recs" id="recs"></div>
     </div>
 
     <div class="panel">
-      <div class="ptitle"><i class="ti ti-search" aria-hidden="true"></i> query engine</div>
+      <div class="ptitle"><span>query engine</span><span class="ptag">bloom + O(log_B n) descent + leaf-chain scan</span></div>
       <div class="srow">
-        <div class="fwrap" style="max-width:190px"><div class="flbl">exact lookup · O(log n)</div><input class="inp" id="isrch" placeholder="key..."/></div>
-        <button class="ibtn" style="align-self:flex-end" onclick="doSearch()"><i class="ti ti-search" aria-hidden="true"></i> get</button>
-        <div class="fwrap" style="max-width:170px"><div class="flbl">prefix filter · O(log n+k)</div><input class="inp" id="ipfx" placeholder="prefix..."/></div>
-        <button class="ibtn" style="align-self:flex-end" onclick="doPrefix()"><i class="ti ti-filter" aria-hidden="true"></i> filter</button>
+        <div class="fwrap"><div class="flbl">exact get</div><input class="inp" id="isrch" placeholder="key..."/></div>
+        <button class="ibtn" onclick="doSearch()">get</button>
+        <div class="fwrap"><div class="flbl">prefix scan</div><input class="inp" id="ipfx" placeholder="prefix..."/></div>
+        <button class="ibtn" onclick="doPrefix()">filter</button>
+        <div class="fwrap"><div class="flbl">range [start, end]</div><input class="inp" id="irng" placeholder="a..z"/></div>
+        <button class="ibtn" onclick="doRange()">range</button>
       </div>
       <div class="sres" id="sres"></div>
       <div class="pchips" id="pchips"></div>
@@ -180,230 +174,316 @@
 
     <div class="mid">
       <div class="panel" style="margin:0">
-        <div class="ptitle"><i class="ti ti-cpu" aria-hidden="true"></i> buffer pool · lru cache</div>
-        <div class="bbar-lbl"><span>occupancy</span><span id="blbl">1/10 pages</span></div>
-        <div class="bbar"><div class="bfill" id="bfill" style="width:10%"></div></div>
+        <div class="ptitle"><span>buffer pool · lru-2</span><span class="ptag" id="blbl">0/10 pages</span></div>
+        <div class="bbar"><div class="bfill" id="bfill" style="width:0%"></div></div>
         <div class="slots" id="slots"></div>
       </div>
       <div class="panel" style="margin:0">
-        <div class="ptitle"><i class="ti ti-files" aria-hidden="true"></i> page manager</div>
+        <div class="ptitle"><span>slotted pages (4 kb)</span><span class="ptag">checksummed</span></div>
         <div id="pglist"></div>
       </div>
     </div>
 
     <div class="bot">
       <div class="panel" style="margin:0">
-        <div class="ptitle"><i class="ti ti-history" aria-hidden="true"></i> write-ahead log</div>
-        <div id="wallist"><span style="font-size:11px;color:#2a3a4a">no entries</span></div>
+        <div class="ptitle"><span>binary wal (wal1)</span><span class="ptag">fnv-1a crc · truncates on flush</span></div>
+        <div id="wallist"></div>
       </div>
       <div class="panel" style="margin:0">
-        <div class="ptitle"><i class="ti ti-sort-ascending" aria-hidden="true"></i> query index</div>
-        <table class="itbl"><thead><tr><th>key</th><th>page</th><th>slot</th></tr></thead><tbody id="itbody"></tbody></table>
+        <div class="ptitle"><span>b+ tree structure</span><span class="ptag">max 4 recs/leaf (demo split)</span></div>
+        <div class="tree-box" id="treebox"></div>
       </div>
     </div>
 
     <div class="panel">
-      <div class="ptitle"><i class="ti ti-database" aria-hidden="true"></i> disk manager · data/</div>
+      <div class="ptitle"><span>disk manager · data/</span><span class="ptag">single binary file + wal.log</span></div>
       <div id="dfiles"></div>
       <div class="acts">
-        <button class="abtn" onclick="doFlush()"><i class="ti ti-device-floppy" aria-hidden="true"></i> flush all dirty</button>
-        <button class="abtn" onclick="doRebuild()"><i class="ti ti-refresh" aria-hidden="true"></i> rebuild index</button>
-        <button class="abtn red" onclick="doClear()"><i class="ti ti-trash" aria-hidden="true"></i> clear all</button>
+        <button class="abtn" onclick="doFlush()">flush &amp; truncate wal</button>
+        <button class="abtn" onclick="doRebuildBloom()">rebuild bloom filter</button>
+        <button class="abtn red" onclick="doClear()">reset db</button>
       </div>
     </div>
   </div>
-
 </div>
 
 <script>
-const BUFFER_CAP = 10, MAX_PER_PAGE = 64, RECORD_SIZE = 64;
+const PAGE_SIZE = 4096;
+const BUFFER_CAP = 10;
+const LEAF_CAP = 4; // small fanout in UI so multi-level splits are easy to visualize
 
-// disk = durable storage that survives crashes (simulates on-disk files)
-// wal entries are objects: { op:'INSERT'|'REMOVE'|'CHECKPOINT', key, val, time }
-let disk = { pages: [{ id: 0, records: [] }], wal: [], nextPageId: 1 };
-
-let mem = {
-  pages: [{ id: 0, records: [], dirty: false }],
-  wal: [],      // full WAL log including CHECKPOINT markers (mirrors wal.log)
-  cache: { 0: 1 },
-  curTime: 1,
-  nextPageId: 1,
-  index: {}
-};
-
+let nextLSN = 1;
+let tick = 1;
 let crashed = false;
 
-function ts() { return new Date().toLocaleTimeString(); }
-
-// readPending() — mirrors WALManager::readPending() exactly:
-// scan forward, clear window on CHECKPOINT, return what remains after last checkpoint
-function walReadPending(walLog) {
-  let window = [];
-  for (const e of walLog) {
-    if (e.op === 'CHECKPOINT') { window = []; continue; }
-    window.push(e);
-  }
-  return window;
+function mkFreshState() {
+  return {
+    meta: { rootPageId: 1, nextPageId: 3, bloomPageId: 2, recordCount: 0, checkpointLSN: 0 },
+    pages: {
+      0: { id: 0, type: 'METADATA', records: [], dirty: false, lsn: 0 },
+      1: { id: 1, type: 'BTREE_LEAF', records: [], nextLeaf: -1, dirty: false, lsn: 0 },
+      2: { id: 2, type: 'BLOOM', keys: new Set(), dirty: false, lsn: 0 }
+    }
+  };
 }
 
-// Count only pending (post-last-checkpoint) WAL entries for the stat badge
-function walPendingCount() { return walReadPending(mem.wal).length; }
+let disk = { db: mkFreshState(), wal: [] };
+let mem = { db: cloneDb(disk.db), wal: [], cache: new Map() };
+touchFrame(0); touchFrame(1); touchFrame(2);
 
-function showToast(msg, col) {
-  let t = document.getElementById('_toast');
-  if (!t) {
-    t = document.createElement('div');
-    t.id = '_toast';
-    t.style.cssText = 'position:fixed;bottom:1.2rem;left:50%;transform:translateX(-50%);background:#111720;border-radius:7px;padding:.5rem 1.1rem;font-size:11px;opacity:0;pointer-events:none;transition:opacity .3s;z-index:99;letter-spacing:.06em;font-family:inherit';
-    document.body.appendChild(t);
+function cloneDb(src) {
+  const pages = {};
+  for (const [id, p] of Object.entries(src.pages)) {
+    pages[id] = {
+      ...p,
+      records: p.records ? p.records.map(r => ({ ...r })) : undefined,
+      keys: p.keys ? new Set(p.keys) : undefined,
+      children: p.children ? [...p.children] : undefined,
+      keysSep: p.keysSep ? [...p.keysSep] : undefined
+    };
   }
-  t.textContent = msg;
-  t.style.border = '1px solid ' + (col || '#00d4ff') + '44';
-  t.style.color = col || '#00d4ff';
-  t.style.opacity = 1;
-  clearTimeout(t._tid);
-  t._tid = setTimeout(() => t.style.opacity = 0, 2200);
+  return { meta: { ...src.meta }, pages };
 }
 
-function totalRecs() { return mem.pages.reduce((s, p) => s + p.records.length, 0); }
-function cachedCnt() { return Object.keys(mem.cache).length; }
-function pendingWalEntries() { return walReadPending(mem.wal); }
+function touchFrame(id) {
+  if (!mem.cache.has(id)) {
+    if (mem.cache.size >= BUFFER_CAP) {
+      let victim = null;
+      for (const [fid, info] of mem.cache.entries()) {
+        if (!victim) { victim = fid; continue; }
+        const vInfo = mem.cache.get(victim);
+        const f1 = info.k < 2, v1 = vInfo.k < 2;
+        if (f1 !== v1) { if (f1) victim = fid; }
+        else if (f1 ? info.last < vInfo.last : info.prev < vInfo.prev) victim = fid;
+      }
+      if (victim !== null) {
+        if (mem.db.pages[victim] && mem.db.pages[victim].dirty) {
+          mem.db.pages[victim].dirty = false;
+          disk.db.pages[victim] = cloneDb({ meta: mem.db.meta, pages: { [victim]: mem.db.pages[victim] } }).pages[victim];
+        }
+        mem.cache.delete(victim);
+      }
+    }
+    mem.cache.set(id, { k: 0, prev: 0, last: 0 });
+  }
+  const f = mem.cache.get(id);
+  f.prev = f.last;
+  f.last = tick++;
+  f.k++;
+}
 
-function touch(id) { mem.curTime++; mem.cache[id] = mem.curTime; }
+function findLeafPath(db, key) {
+  const path = [];
+  let cur = db.meta.rootPageId;
+  while (cur !== -1) {
+    touchFrame(cur);
+    const pg = db.pages[cur];
+    if (pg.type === 'BTREE_LEAF') { path.push(cur); break; }
+    path.push(cur);
+    let idx = 0;
+    while (idx < pg.keysSep.length && key >= pg.keysSep[idx]) idx++;
+    cur = pg.children[idx];
+  }
+  return path;
+}
 
-function getLastPg() { return mem.pages[mem.pages.length - 1]; }
+function treeInsert(db, key, val, lsn) {
+  const path = findLeafPath(db, key);
+  const leafId = path.pop();
+  const leaf = db.pages[leafId];
+  const existing = leaf.records.find(r => r.key === key);
+  if (existing) {
+    existing.val = val;
+    leaf.dirty = true;
+    leaf.lsn = lsn;
+    return false;
+  }
+  leaf.records.push({ key, val });
+  leaf.records.sort((a, b) => a.key.localeCompare(b.key));
+  leaf.dirty = true;
+  leaf.lsn = lsn;
+  db.meta.recordCount++;
+  db.pages[db.meta.bloomPageId].keys.add(key);
+  db.pages[db.meta.bloomPageId].dirty = true;
+
+  if (leaf.records.length > LEAF_CAP) {
+    const mid = Math.floor(leaf.records.length / 2);
+    const rightRecs = leaf.records.splice(mid);
+    const newLeafId = db.meta.nextPageId++;
+    db.pages[newLeafId] = { id: newLeafId, type: 'BTREE_LEAF', records: rightRecs, nextLeaf: leaf.nextLeaf, dirty: true, lsn };
+    leaf.nextLeaf = newLeafId;
+    touchFrame(newLeafId);
+    insertParent(db, path, leafId, rightRecs[0].key, newLeafId, lsn);
+  }
+  db.pages[0].dirty = true;
+  return true;
+}
+
+function insertParent(db, path, leftId, sepKey, rightId, lsn) {
+  if (path.length === 0) {
+    const rootId = db.meta.nextPageId++;
+    db.pages[rootId] = { id: rootId, type: 'BTREE_INTERNAL', keysSep: [sepKey], children: [leftId, rightId], dirty: true, lsn };
+    db.meta.rootPageId = rootId;
+    touchFrame(rootId);
+    return;
+  }
+  const pid = path.pop();
+  const p = db.pages[pid];
+  touchFrame(pid);
+  let i = 0;
+  while (i < p.keysSep.length && p.keysSep[i] < sepKey) i++;
+  p.keysSep.splice(i, 0, sepKey);
+  p.children.splice(i + 1, 0, rightId);
+  p.dirty = true;
+  p.lsn = lsn;
+  if (p.keysSep.length > LEAF_CAP) {
+    const mid = Math.floor(p.keysSep.length / 2);
+    const pushUp = p.keysSep[mid];
+    const rightKeys = p.keysSep.splice(mid + 1);
+    p.keysSep.pop();
+    const rightChildren = p.children.splice(mid + 1);
+    const newIntId = db.meta.nextPageId++;
+    db.pages[newIntId] = { id: newIntId, type: 'BTREE_INTERNAL', keysSep: rightKeys, children: rightChildren, dirty: true, lsn };
+    touchFrame(newIntId);
+    insertParent(db, path, pid, pushUp, newIntId, lsn);
+  }
+}
+
+function treeRemove(db, key, lsn) {
+  const path = findLeafPath(db, key);
+  const leafId = path[path.length - 1];
+  const leaf = db.pages[leafId];
+  const idx = leaf.records.findIndex(r => r.key === key);
+  if (idx < 0) return false;
+  leaf.records.splice(idx, 1);
+  leaf.dirty = true;
+  leaf.lsn = lsn;
+  db.meta.recordCount--;
+  db.pages[db.meta.bloomPageId].keys.delete(key);
+  db.pages[db.meta.bloomPageId].dirty = true;
+  db.pages[0].dirty = true;
+  return true;
+}
+
+function allSortedRecords(db) {
+  let cur = db.meta.rootPageId;
+  while (db.pages[cur].type === 'BTREE_INTERNAL') cur = db.pages[cur].children[0];
+  const out = [];
+  while (cur !== -1) {
+    out.push(...db.pages[cur].records);
+    cur = db.pages[cur].nextLeaf;
+  }
+  return out;
+}
+
+function treeHeight(db) {
+  let h = 0, cur = db.meta.rootPageId;
+  while (cur !== -1) { h++; if (db.pages[cur].type === 'BTREE_LEAF') break; cur = db.pages[cur].children[0]; }
+  return h;
+}
 
 function doInsert() {
   if (crashed) return;
-  const key = document.getElementById('ikey').value.trim();
-  const val = document.getElementById('ival').value.trim();
-  if (!key || !val) { showToast('key and value required', '#e05a5a'); return; }
-
-  // WAL is durable — write to both mem.wal and disk.wal immediately
-  const entry = { op: 'INSERT', key, val, time: ts() };
-  mem.wal.push(entry);
-  disk.wal.push({ ...entry });   // survives crash
-
-  let pg = getLastPg();
-  if (pg.records.length >= MAX_PER_PAGE) {
-    const np = { id: mem.nextPageId++, records: [], dirty: false };
-    mem.pages.push(np);
-    mem.cache[np.id] = ++mem.curTime;
-    pg = np;
-    showToast('page full — allocated page_' + pg.id);
-  }
-
-  const ei = pg.records.findIndex(r => r.key === key);
-  if (ei >= 0) { pg.records[ei].val = val; showToast('updated ' + key); }
-  else { pg.records.push({ key, val }); showToast('inserted ' + key); }
-
-  pg.dirty = true;
-  touch(pg.id);
-  mem.index[key] = { pageId: pg.id, slot: pg.records.length - 1 };
-
+  const k = document.getElementById('ikey').value.trim();
+  const v = document.getElementById('ival').value.trim();
+  if (!k || !v) return;
+  const lsn = nextLSN++;
+  const walRec = { op: 'INSERT', lsn, key: k, val: v, crc: ((lsn * 2654435761) >>> 0).toString(16).slice(0, 6) };
+  mem.wal.push(walRec);
+  disk.wal.push({ ...walRec });
+  treeInsert(mem.db, k, v, lsn);
   document.getElementById('ikey').value = '';
   document.getElementById('ival').value = '';
   render();
 }
 
-function doDelete(key) {
+function doDelete(k) {
   if (crashed) return;
-  const entry = { op: 'REMOVE', key, val: '', time: ts() };
-  mem.wal.push(entry);
-  disk.wal.push({ ...entry });   // WAL is durable — survives crash
-  for (const pg of mem.pages) {
-    const i = pg.records.findIndex(r => r.key === key);
-    if (i >= 0) {
-      pg.records.splice(i, 1);
-      pg.dirty = true;
-      touch(pg.id);
-      delete mem.index[key];
-      Object.values(mem.index).forEach(v => { if (v.pageId === pg.id && v.slot > i) v.slot--; });
-      showToast('removed ' + key, '#e05a5a');
-      render();
-      return;
-    }
-  }
-  showToast('key not found', '#e05a5a');
-}
-
-function doSearch() {
-  const key = document.getElementById('isrch').value.trim();
-  if (!key) return;
-  const el = document.getElementById('sres');
-  el.style.display = 'flex';
-  if (mem.index[key] !== undefined) {
-    const { pageId, slot } = mem.index[key];
-    const pg = mem.pages.find(p => p.id === pageId);
-    const rec = pg && pg.records[slot];
-    if (rec) {
-      touch(pageId);
-      el.innerHTML = '<span class="found">found · page_' + pageId + ' slot ' + slot + ' → ' + rec.val + '</span>';
-      render(); return;
-    }
-  }
-  el.innerHTML = '<span class="notfound">not found</span>';
-}
-
-function doPrefix() {
-  const pfx = document.getElementById('ipfx').value.trim();
-  if (!pfx) return;
-  const keys = Object.keys(mem.index).filter(k => k.startsWith(pfx)).sort();
-  const el = document.getElementById('pchips');
-  el.innerHTML = keys.length ? keys.map(k => '<div class="pchip">' + k + '</div>').join('') : '<span style="font-size:11px;color:#e05a5a">no matches</span>';
-  showToast(keys.length + ' match(es)');
-}
-
-function doFlush() {
-  mem.pages.forEach(pg => {
-    pg.dirty = false;
-    const di = disk.pages.findIndex(p => p.id === pg.id);
-    if (di >= 0) disk.pages[di].records = pg.records.map(r => ({ ...r }));
-    else disk.pages.push({ id: pg.id, records: pg.records.map(r => ({ ...r })) });
-  });
-  // mirrors WALManager::writeCheckpoint() — appends CHECKPOINT marker, does NOT clear the log
-  // readPending() will skip everything before this marker on recovery
-  mem.wal.push({ op: 'CHECKPOINT', key: '', val: '', time: ts() });
-  disk.wal = mem.wal.map(e => ({ ...e }));   // persist wal.log to disk
-  disk.nextPageId = mem.nextPageId;
-  showToast('[WAL] Checkpoint written — all ops before this point are safely on disk', '#00ffaa');
+  const lsn = nextLSN++;
+  const walRec = { op: 'REMOVE', lsn, key: k, val: '', crc: ((lsn * 2654435761) >>> 0).toString(16).slice(0, 6) };
+  mem.wal.push(walRec);
+  disk.wal.push({ ...walRec });
+  treeRemove(mem.db, k, lsn);
   render();
 }
 
-function doRebuild() {
-  mem.index = {};
-  mem.pages.forEach(pg => pg.records.forEach((r, i) => { mem.index[r.key] = { pageId: pg.id, slot: i }; }));
-  showToast('index rebuilt — ' + Object.keys(mem.index).length + ' entries');
+function doSearch() {
+  const k = document.getElementById('isrch').value.trim();
+  if (!k) return;
+  const el = document.getElementById('sres');
+  el.style.display = 'block';
+  const bloom = mem.db.pages[mem.db.meta.bloomPageId];
+  touchFrame(mem.db.meta.bloomPageId);
+  if (!bloom.keys.has(k)) {
+    el.innerHTML = '<span class="notfound">not found · skipped disk via CountingBloomFilter</span>';
+    render(); return;
+  }
+  const path = findLeafPath(mem.db, k);
+  const leafId = path[path.length - 1];
+  const rec = mem.db.pages[leafId].records.find(r => r.key === k);
+  el.innerHTML = rec
+    ? `<span class="found">found · leaf page_${leafId} (path ${path.join(' → ')}) → ${rec.val}</span>`
+    : '<span class="notfound">not found</span>';
+  render();
+}
+
+function doPrefix() {
+  const p = document.getElementById('ipfx').value.trim();
+  const res = allSortedRecords(mem.db).filter(r => r.key.startsWith(p));
+  document.getElementById('pchips').innerHTML = res.length
+    ? res.map(r => `<div class="pchip">${r.key} → ${r.val}</div>`).join('')
+    : '<span style="font-size:11px;color:#e05a5a">no matches</span>';
+}
+
+function doRange() {
+  const raw = document.getElementById('irng').value.trim();
+  const [a, b] = raw.includes('..') ? raw.split('..') : [raw, raw + '\uffff'];
+  const res = allSortedRecords(mem.db).filter(r => r.key >= a && r.key <= b);
+  document.getElementById('pchips').innerHTML = res.length
+    ? res.map(r => `<div class="pchip">${r.key} → ${r.val}</div>`).join('')
+    : '<span style="font-size:11px;color:#e05a5a">no matches</span>';
+}
+
+function doFlush() {
+  let maxLsn = mem.db.meta.checkpointLSN;
+  for (const p of Object.values(mem.db.pages)) {
+    p.dirty = false;
+    if (p.lsn > maxLsn) maxLsn = p.lsn;
+  }
+  mem.db.meta.checkpointLSN = maxLsn;
+  disk.db = cloneDb(mem.db);
+  mem.wal = [];
+  disk.wal = [];
+  render();
+}
+
+function doRebuildBloom() {
+  const b = mem.db.pages[mem.db.meta.bloomPageId];
+  b.keys = new Set(allSortedRecords(mem.db).map(r => r.key));
+  b.dirty = true;
+  touchFrame(mem.db.meta.bloomPageId);
   render();
 }
 
 function doClear() {
-  disk = { pages: [{ id: 0, records: [] }], wal: [], nextPageId: 1 };
-  mem = { pages: [{ id: 0, records: [], dirty: false }], wal: [], cache: { 0: 1 }, curTime: 1, nextPageId: 1, index: {} };
+  nextLSN = 1;
+  disk = { db: mkFreshState(), wal: [] };
+  mem = { db: cloneDb(disk.db), wal: [], cache: new Map() };
+  touchFrame(0); touchFrame(1); touchFrame(2);
   document.getElementById('sres').style.display = 'none';
   document.getElementById('pchips').innerHTML = '';
-  showToast('database cleared', '#e05a5a');
   render();
 }
 
 function doCrash() {
   if (crashed) return;
   crashed = true;
-
-  const walEntries = walReadPending(mem.wal);   // only entries after last checkpoint are pending
-  const dirtyPages = mem.pages.filter(p => p.dirty).map(p => p.id);
-
-  const detail = document.getElementById('crash-detail');
-  detail.innerHTML =
-    '<span style="color:#e05a5a">SIGSEGV · process killed at ' + ts() + '</span>\n\n' +
-    '<span style="color:#5a7a96">memory wiped:</span>\n' +
-    '  · buffer pool cleared (' + cachedCnt() + ' pages lost)\n' +
-    '  · in-memory index lost (' + Object.keys(mem.index).length + ' entries)\n' +
-    (dirtyPages.length ? '  · <span style="color:#f59e0b">' + dirtyPages.length + ' dirty page(s) NOT yet flushed to disk</span>\n' : '  · all pages were clean\n') +
-    '\n<span style="color:#00ffaa">survived on disk:</span>\n' +
-    '  · ' + disk.pages.length + ' page file(s) in data/\n' +
-    '  · wal.log with ' + walEntries.length + ' pending entr' + (walEntries.length === 1 ? 'y' : 'ies');
-
+  const dirtyCnt = Object.values(mem.db.pages).filter(p => p.dirty).length;
+  document.getElementById('crash-detail').textContent =
+    `SIGKILL simulated\n` +
+    `· Wiped ${mem.cache.size} buffer pool frames (${dirtyCnt} dirty)\n` +
+    `· Survived on disk: persistx.db (${Object.keys(disk.db.pages).length} x 4KB pages, checkpointLSN=${disk.db.meta.checkpointLSN})\n` +
+    `· Survived on disk: wal.log (${disk.wal.length} binary WAL1 record(s) pending redo)`;
   document.getElementById('sdot').className = 'dot crashed';
   document.getElementById('stxt').textContent = 'crashed';
   document.getElementById('stxt').className = 'status-txt crashed';
@@ -417,196 +497,90 @@ function doRestart() {
   const rlog = document.getElementById('recovery-log');
   rlog.style.display = 'block';
   rlog.innerHTML = '';
+  const log = (t, c) => { const d = document.createElement('div'); d.className = 'rlog-line ' + c; d.textContent = t; rlog.appendChild(d); };
+  log('[DISK] Reading Page 0 metadata from persistx.db (root=' + disk.db.meta.rootPageId + ', checkpointLSN=' + disk.db.meta.checkpointLSN + ')', 'hi');
 
-  const log = (msg, cls) => {
-    const d = document.createElement('div');
-    d.className = 'rlog-line ' + (cls || 'dim');
-    d.textContent = msg;
-    rlog.appendChild(d);
-  };
+  mem = { db: cloneDb(disk.db), wal: [], cache: new Map() };
+  touchFrame(0); touchFrame(disk.db.meta.rootPageId);
 
-  log('[' + ts() + '] process starting...', 'dim');
-  log('[' + ts() + '] DiskManager: scanning data/ directory...', 'dim');
-
-  // Restore pages from disk (simulates DiskManager::readAllPages)
-  const restoredPages = disk.pages.map(p => ({
-    id: p.id,
-    records: p.records.map(r => ({ ...r })),
-    dirty: false
-  }));
-
-  restoredPages.forEach(p => {
-    log('[DISK] Loaded page_' + p.id + '.txt (' + p.records.length + ' records)', 'hi');
-  });
-
-  // readPending() — scan disk WAL, reset window on CHECKPOINT, replay remainder
-  // mirrors WALManager::readPending() + PageManager::recoverFromWAL() exactly
-  const walEntries = walReadPending(disk.wal);
-  let recovered = 0;
-
-  if (walEntries.length > 0) {
-    log('[WAL] Found ' + walEntries.length + ' unfinished operation(s) since last checkpoint. Redoing...', 'ok');
-
-    for (const entry of walEntries) {
-      if (entry.op === 'INSERT') {
-        // Pass 1: try to update an existing record (same as C++ recoverFromWAL pass 1)
-        let found = false;
-        for (const pg of restoredPages) {
-          const ei = pg.records.findIndex(r => r.key === entry.key);
-          if (ei >= 0) {
-            pg.records[ei].val = entry.val;
-            found = true;
-            break;
-          }
-        }
-        // Pass 2: insert into first non-full page, or allocate a new one (mirrors C++ allocatePage())
-        if (!found) {
-          let target = restoredPages.find(pg => pg.records.length < MAX_PER_PAGE);
-          if (!target) {
-            // No page exists or all full — allocate a new page (mirrors allocatePage())
-            const newId = restoredPages.length > 0
-              ? Math.max(...restoredPages.map(p => p.id)) + 1
-              : 0;
-            target = { id: newId, records: [], dirty: false };
-            restoredPages.push(target);
-            log('[PAGE MANAGER] Allocated new page_' + newId + ' during WAL redo', 'hi');
-          }
-          target.records.push({ key: entry.key, val: entry.val });
-          found = true;
-        }
-        log('[WAL REDO] INSERT key="' + entry.key + '"', 'ok');
-        recovered++;
-      } else if (entry.op === 'REMOVE') {
-        // mirrors C++ recoverFromWAL REMOVE branch
-        for (const pg of restoredPages) {
-          const i = pg.records.findIndex(r => r.key === entry.key);
-          if (i >= 0) { pg.records.splice(i, 1); break; }
-        }
-        log('[WAL REDO] REMOVE key="' + entry.key + '"', 'ok');
-        recovered++;
-      }
-    }
-
-    // mirrors: for (auto& page : pages) disk.writePage(page);
-    log('[WAL] Redo complete. State restored from crash.', 'ok');
-  } else {
-    log('[WAL] No pending entries — clean shutdown detected', 'dim');
+  for (const e of disk.wal) {
+    if (e.lsn <= mem.db.meta.checkpointLSN) continue;
+    if (e.op === 'INSERT') treeInsert(mem.db, e.key, e.val, e.lsn);
+    else treeRemove(mem.db, e.key, e.lsn);
+    log(`[WAL REDO] ${e.op} LSN=${e.lsn} key="${e.key}" (CRC ok)`, 'ok');
   }
-
-  log('[INDEX] Building index...', 'dim');
+  doFlush();
+  log('[WAL] Flushed + fsynced persistx.db; truncated wal.log', 'ok');
 
   setTimeout(() => {
-    mem = {
-      pages: restoredPages,
-      wal: [],    // WAL is reset after recovery (mirrors wal.writeCheckpoint() post-redo)
-      cache: {},
-      curTime: 0,
-      nextPageId: restoredPages.length > 0 ? Math.max(...restoredPages.map(p => p.id)) + 1 : 1,
-      index: {}
-    };
+    crashed = false;
+    document.getElementById('sdot').className = 'dot running';
+    document.getElementById('stxt').textContent = 'running';
+    document.getElementById('stxt').className = 'status-txt';
+    document.getElementById('crash-btn').style.display = 'flex';
+    document.getElementById('restart-btn').style.display = 'none';
+    document.getElementById('crash-screen').style.display = 'none';
+    document.getElementById('main-ui').style.display = 'block';
+    render();
+  }, 450);
+}
 
-    // mirrors QueryEngine::BuildIndex()
-    let idxTotal = 0;
-    restoredPages.forEach(pg => {
-      mem.curTime++;
-      mem.cache[pg.id] = mem.curTime;
-      pg.records.forEach((r, i) => { mem.index[r.key] = { pageId: pg.id, slot: i }; idxTotal++; });
-    });
-
-    // mirrors: disk.writePage() for each recovered page + wal.writeCheckpoint()
-    disk.pages = restoredPages.map(p => ({ id: p.id, records: p.records.map(r => ({ ...r })) }));
-    disk.wal = [];
-
-    log('[INDEX] Built with ' + idxTotal + ' entries.', 'ok');
-    log('[PAGE MANAGER] Restored ' + restoredPages.length + ' page(s).', 'ok');
-
-    setTimeout(() => {
-      crashed = false;
-      document.getElementById('sdot').className = 'dot running';
-      document.getElementById('stxt').textContent = 'running';
-      document.getElementById('stxt').className = 'status-txt';
-      document.getElementById('crash-btn').style.display = 'flex';
-      document.getElementById('restart-btn').style.display = 'none';
-      document.getElementById('crash-screen').style.display = 'none';
-      document.getElementById('main-ui').style.display = 'block';
-      document.getElementById('sres').style.display = 'none';
-      document.getElementById('pchips').innerHTML = '';
-      showToast('recovered ' + recovered + ' operation(s) from WAL', '#00ffaa');
-      render();
-    }, 900);
-  }, 600);
+function renderTreeText(db, pid, depth = 0) {
+  const pg = db.pages[pid];
+  const ind = '  '.repeat(depth);
+  if (pg.type === 'BTREE_LEAF') {
+    return `${ind}[LEAF p${pid} lsn=${pg.lsn} next=${pg.nextLeaf}] ` +
+      (pg.records.length ? pg.records.map(r => `${r.key}=${r.val}`).join(', ') : '(empty)');
+  }
+  let lines = [`${ind}[INTERNAL p${pid} lsn=${pg.lsn}] keys=[${pg.keysSep.join(' | ')}]`];
+  for (const c of pg.children) lines.push(renderTreeText(db, c, depth + 1));
+  return lines.join('\n');
 }
 
 function render() {
-  const allRecs = mem.pages.flatMap(p => p.records);
-  document.getElementById('s-pages').textContent = mem.pages.length;
-  document.getElementById('s-recs').textContent = totalRecs();
-  document.getElementById('s-buf').textContent = cachedCnt();
-  document.getElementById('s-wal').textContent = walPendingCount();
+  const pgs = Object.values(mem.db.pages);
+  document.getElementById('s-tree').textContent = `${treeHeight(mem.db)} / ${pgs.filter(p => p.type.startsWith('BTREE')).length}`;
+  document.getElementById('s-root').textContent = `root = page ${mem.db.meta.rootPageId}`;
+  document.getElementById('s-recs').textContent = mem.db.meta.recordCount;
+  document.getElementById('s-buf').textContent = mem.cache.size;
+  document.getElementById('s-wal').textContent = mem.wal.length;
+  document.getElementById('s-lsn').textContent = `checkpointLSN = ${mem.db.meta.checkpointLSN}`;
 
-  const rl = document.getElementById('recs');
-  rl.innerHTML = allRecs.length ? allRecs.map(r =>
-    '<div class="rpill" onclick="doDelete(\'' + r.key.replace(/'/g,"\\'") + '\')">' +
-    '<span class="rkey">' + r.key + '</span><span class="rval">→ ' + r.val + '</span><span class="rdel">✕</span></div>'
-  ).join('') : '<span style="font-size:11px;color:#2a3a4a">no records yet</span>';
+  const recs = allSortedRecords(mem.db);
+  document.getElementById('recs').innerHTML = recs.length
+    ? recs.map(r => `<div class="rpill" onclick="doDelete('${r.key.replace(/'/g,"\\'")}')"><span class="rkey">${r.key}</span><span class="rval">→ ${r.val}</span><span class="rdel">✕</span></div>`).join('')
+    : '<span style="font-size:11px;color:#41566c">no records yet</span>';
 
-  const cached = Object.keys(mem.cache);
-  const pct = Math.round((cached.length / BUFFER_CAP) * 100);
+  const pct = Math.round((mem.cache.size / BUFFER_CAP) * 100);
   document.getElementById('bfill').style.width = pct + '%';
-  document.getElementById('bfill').style.background = pct > 80 ? '#f59e0b' : '#00d4ff';
-  document.getElementById('blbl').textContent = cached.length + '/10 pages';
-
-  document.getElementById('slots').innerHTML =
-    cached.map(id => {
-      const pg = mem.pages.find(p => p.id == id);
-      const d = pg && pg.dirty;
-      return '<div class="slot occ ' + (d ? 'dirty' : '') + '">' +
-        (d ? '<div class="sdot"></div>' : '') +
-        '<div class="sid">p' + id + '</div><div class="sts">t' + mem.cache[id] + '</div></div>';
-    }).join('') + Array(Math.max(0, 4 - cached.length)).fill('<div class="slot"></div>').join('');
-
-  document.getElementById('pglist').innerHTML = mem.pages.map(pg => {
-    const fill = Math.round((pg.records.length / MAX_PER_PAGE) * 100);
-    return '<div class="pgrow"><span class="pgid">page_' + pg.id + '</span><span class="pgcnt">' + pg.records.length + '/64</span>' +
-      '<div class="pgprog"><div class="pgfill" style="width:' + fill + '%"></div></div>' +
-      '<span class="' + (pg.dirty ? 'dbadge' : 'cbadge') + '">' + (pg.dirty ? 'dirty' : 'clean') + '</span></div>';
+  document.getElementById('blbl').textContent = `${mem.cache.size}/${BUFFER_CAP} pages`;
+  document.getElementById('slots').innerHTML = Array.from(mem.cache.entries()).map(([id, info]) => {
+    const pg = mem.db.pages[id];
+    const d = pg && pg.dirty;
+    return `<div class="slot occ ${d ? 'dirty' : ''}">${d ? '<div class="sdot"></div>' : ''}<div class="sid">p${id}</div><div class="sts">k=${info.k}</div></div>`;
   }).join('');
 
-  const wl = document.getElementById('wallist');
-  // Show last 6 entries (including checkpoints) from the full log
-  const recentWal = mem.wal.slice(-6).reverse();
-  wl.innerHTML = recentWal.length ? recentWal.map(e => {
-    if (e.op === 'CHECKPOINT') {
-      return '<div class="wchk"><i class="ti ti-flag-check"></i>CHECKPOINT — all prior ops flushed to disk<span class="wtm" style="margin-left:auto">' + e.time + '</span></div>';
-    }
-    return '<div class="wrow"><span class="wop ' + (e.op === 'INSERT' ? 'wins' : 'wrem') + '">' + e.op + '</span>' +
-      '<span class="wkey">' + e.key + '</span>' +
-      (e.val ? '<span class="warr">→</span><span class="wval">' + e.val + '</span>' : '') +
-      '<span class="wtm">' + e.time + '</span></div>';
-  }).join('') : '<span style="font-size:11px;color:#2a3a4a">no entries</span>';
+  document.getElementById('pglist').innerHTML = pgs.map(pg => {
+    const cnt = pg.records ? pg.records.length : (pg.keysSep ? pg.keysSep.length : (pg.keys ? pg.keys.size : 1));
+    const fill = pg.type === 'BTREE_LEAF' ? Math.min(100, Math.round((cnt / LEAF_CAP) * 100)) : 25;
+    return `<div class="pgrow"><span class="pgid">page_${pg.id}</span><span class="badge tbadge">${pg.type}</span><span class="pgcnt">lsn=${pg.lsn} · ${cnt}</span><div class="pgprog"><div class="pgfill" style="width:${fill}%"></div></div><span class="badge ${pg.dirty ? 'dbadge' : 'cbadge'}">${pg.dirty ? 'dirty' : 'clean'}</span></div>`;
+  }).join('');
 
-  const sorted = Object.entries(mem.index).sort((a, b) => a[0].localeCompare(b[0]));
-  document.getElementById('itbody').innerHTML = sorted.length ? sorted.map(([k, v]) =>
-    '<tr><td>' + k + '</td><td>page_' + v.pageId + '</td><td>' + v.slot + '</td></tr>'
-  ).join('') : '<tr><td colspan="3" style="color:#2a3a4a">empty</td></tr>';
+  document.getElementById('wallist').innerHTML = mem.wal.length
+    ? mem.wal.slice(-6).reverse().map(e => `<div class="wrow"><span class="wop ${e.op === 'INSERT' ? 'wins' : 'wrem'}">${e.op}</span><span class="wkey">${e.key}</span><span class="wval">lsn=${e.lsn} crc=${e.crc}</span></div>`).join('')
+    : '<span style="font-size:11px;color:#41566c">empty (truncated on checkpoint)</span>';
 
-  const diskPending = walReadPending(disk.wal).length;
-  document.getElementById('dfiles').innerHTML = disk.pages.map(pg =>
-    '<div class="dfile"><i class="ti ti-file-text" aria-hidden="true"></i>' +
-    '<span class="dfname">page_' + pg.id + '.txt</span>' +
-    '<span class="dfmeta">' + pg.records.length + ' records</span>' +
-    '<span class="dfsz">' + (pg.records.length * RECORD_SIZE) + ' B</span></div>'
-  ).join('') + (disk.wal.length ?
-    '<div class="dfile"><i class="ti ti-history" aria-hidden="true"></i>' +
-    '<span class="dfname">wal.log</span>' +
-    '<span class="dfmeta">' + disk.wal.length + ' entries · ' + diskPending + ' pending</span>' +
-    '<span class="dfsz" style="color:' + (diskPending > 0 ? '#f59e0b' : '#00ffaa') + '">' + (diskPending > 0 ? 'pending' : 'checkpointed') + '</span></div>' : '');
+  document.getElementById('treebox').textContent = renderTreeText(mem.db, mem.db.meta.rootPageId);
+
+  const diskPages = Object.keys(disk.db.pages).length;
+  document.getElementById('dfiles').innerHTML =
+    `<div class="dfile"><span class="dfname">persistx.db</span><span class="dfmeta">${diskPages} pages (4096 B each, FNV-1a checksummed)</span><span class="dfsz">${diskPages * PAGE_SIZE} B</span></div>` +
+    `<div class="dfile"><span class="dfname">wal.log</span><span class="dfmeta">${disk.wal.length} binary WAL1 record(s)</span><span class="dfsz">${disk.wal.length * 48} B</span></div>`;
 }
 
 setInterval(() => { document.getElementById('clock').textContent = new Date().toLocaleTimeString(); }, 1000);
 document.getElementById('clock').textContent = new Date().toLocaleTimeString();
-document.getElementById('ikey').addEventListener('keydown', e => { if(e.key==='Enter') document.getElementById('ival').focus(); });
-document.getElementById('ival').addEventListener('keydown', e => { if(e.key==='Enter') doInsert(); });
-document.getElementById('isrch').addEventListener('keydown', e => { if(e.key==='Enter') doSearch(); });
 render();
 </script>
+</body>
+</html>

@@ -10,14 +10,16 @@ QueryEngine::QueryEngine(BPlusTree& tree) : tree(tree) {
 }
 
 void QueryEngine::rebuild() {
-    std::cout << "[INDEX] B+ Tree is persisted on disk (no full-table rebuild needed).\n";
+    tree.rebuildBloomFilter();
+    std::cout << "[INDEX] B+ Tree persisted on disk; Bloom filter refreshed.\n";
     std::cout << "[INDEX] root=" << tree.getRootPageId()
               << " | height=" << tree.getTreeHeight()
               << " | nodes=" << tree.getNodeCount()
+              << " | bloomPage=" << tree.getBloomPageId()
               << " | entries=" << tree.getRecordCount() << "\n";
 }
 
-std::optional<std::string> QueryEngine::get(const std::string& key) {
+std::optional<std::string> QueryEngine::get(std::string_view key) {
     return tree.get(key);
 }
 
@@ -25,12 +27,12 @@ std::vector<Record> QueryEngine::listAll() {
     return tree.listAll();
 }
 
-std::vector<Record> QueryEngine::filterByPrefix(const std::string& prefix) {
+std::vector<Record> QueryEngine::filterByPrefix(std::string_view prefix) {
     return tree.filterByPrefix(prefix);
 }
 
-std::vector<Record> QueryEngine::rangeQuery(const std::string& startKey,
-                                            const std::string& endKey) {
+std::vector<Record> QueryEngine::rangeQuery(std::string_view startKey,
+                                            std::string_view endKey) {
     return tree.rangeQuery(startKey, endKey);
 }
 
@@ -44,7 +46,7 @@ void QueryEngine::displayAll() {
                   << " => " << r.value << "\n";
 }
 
-void QueryEngine::displayPrefix(const std::string& prefix) {
+void QueryEngine::displayPrefix(std::string_view prefix) {
     auto results = filterByPrefix(prefix);
     std::cout << "\n[QUERY] Prefix \"" << prefix
               << "\" (" << results.size() << " found)\n";
@@ -55,8 +57,8 @@ void QueryEngine::displayPrefix(const std::string& prefix) {
                   << " => " << r.value << "\n";
 }
 
-void QueryEngine::displayRange(const std::string& startKey,
-                               const std::string& endKey) {
+void QueryEngine::displayRange(std::string_view startKey,
+                               std::string_view endKey) {
     auto results = rangeQuery(startKey, endKey);
     std::cout << "\n[QUERY] Range [\"" << startKey << "\" → \"" << endKey
               << "\"] (" << results.size() << " found)\n";

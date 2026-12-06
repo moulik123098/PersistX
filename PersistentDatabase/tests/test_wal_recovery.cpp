@@ -104,6 +104,25 @@ int main() {
         pm.insert("after_legacy", "ok");
     }
 
+    // 5. WALSyncMode::ON_CHECKPOINT bulk mode + string_view APIs
+    {
+        TempDir bulkTmp("/tmp/persistx_ctest_wal_bulk");
+        {
+            PageManager pm(bulkTmp.path, WALSyncMode::ON_CHECKPOINT);
+            assert(pm.getWALSyncMode() == WALSyncMode::ON_CHECKPOINT);
+            for (int i = 0; i < 50; ++i) {
+                pm.insert("bulk_" + std::to_string(i), "val_" + std::to_string(i));
+            }
+            assert(fs::file_size(bulkTmp.path + "/wal.log") > 0);
+            pm.flushAll();
+            assert(fs::file_size(bulkTmp.path + "/wal.log") == 0);
+            assert(pm.search("bulk_25") == "val_25");
+        }
+        PageManager pmReopen(bulkTmp.path);
+        assert(pmReopen.recordCount() == 50);
+        assert(pmReopen.search("bulk_49") == "val_49");
+    }
+
     std::cout << "[PASS] test_wal_recovery\n";
     return 0;
 }
